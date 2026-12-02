@@ -15,9 +15,12 @@
  *    电脑：状态栏右下角那只眼睛 = 护眼模式开关（和 WPS 一样）
  *    手机：「查看」面板最上面「夜间模式」「护眼模式」两个按钮；夜间模式就是主题伴侣的昼夜开关
  *    按下去的样子由 CSS 管（夜间看 html.dn-night，护眼看主题设置写的 --wps-eye-*），这里只管点
+ * 5. 纸张（#wps_paper，电脑）
+ *    「页面」选项卡（页面背景对话框）顶上的「纸张方向」「纸张大小」，和主题设置里的同一个选项
  */
 export default function wps(api) {
-    const off = [ruler(api), ribbon(api), mobileTabs(), eyeAndNight(api)];
+    const dd = dropdown(api);
+    const off = [ruler(api), ribbon(api, dd), mobileTabs(), eyeAndNight(api), paper(api, dd), dd.off];
     document.documentElement.classList.add('wps-js');
     return () => {
         off.forEach(f => f?.());
@@ -128,7 +131,69 @@ function ruler({ set }) {
 
 const choices = o => (o?.choices || []).map(c => Array.isArray(c) ? { value: c[0], label: c[1] } : c);
 
-function ribbon({ get, set, option }) {
+// 下拉列表（功能区和纸张共用）：同一时间只开一个，点别处、按 Esc 收起
+function dropdown({ get, set, option }) {
+    let list = null;   // 开着的下拉列表 { el, from }
+    const close = () => {
+        if (!list) return;
+        list.el.remove();
+        list.from.classList.remove('open');
+        list = null;
+    };
+
+    function drop(from, key, after) {
+        const was = list?.from;
+        close();
+        if (was === from) return;   // 再点一下 = 收起
+        const o = option(key);
+        if (!o) return;
+        const now = get(key);
+        const el = document.createElement('div');
+        el.id = 'wps_dropdown';
+        for (const c of choices(o)) {
+            const item = document.createElement('div');
+            if (c.size) {   // 纸张：粗体名字 + 下面一行尺寸
+                item.className = 'two';
+                item.append(c.name || c.label);
+                const s = document.createElement('span');
+                s.textContent = c.size;
+                item.append(s);
+            } else item.textContent = c.label;
+            if (c.font) item.style.fontFamily = c.font;   // 字体列表里每一项用它自己的字体
+            if (c.value === now) item.classList.add('on');
+            item.addEventListener('click', () => { close(); set(key, c.value); after?.(); });
+            el.append(item);
+        }
+        // 酒馆在 <html> 上听 mousedown：点在面板外面就收起面板。列表挂在 body 上，不算「外面」
+        const keep = e => e.stopPropagation();
+        el.addEventListener('mousedown', keep);
+        el.addEventListener('touchstart', keep, { passive: true });
+        const r = from.getBoundingClientRect();
+        el.style.left = r.left + 'px';
+        el.style.top = r.bottom + 2 + 'px';
+        el.style.minWidth = Math.max(r.width, 80) + 'px';
+        document.body.append(el);
+        el.querySelector('.on')?.scrollIntoView({ block: 'nearest' });
+        from.classList.add('open');
+        list = { el, from };
+    }
+
+    const outside = e => { if (list && !list.el.contains(e.target) && !list.from.contains(e.target)) close(); };
+    const esc = e => { if (e.key === 'Escape') close(); };
+    document.addEventListener('pointerdown', outside, true);
+    document.addEventListener('keydown', esc);
+    return {
+        drop,
+        close,
+        off() {
+            close();
+            document.removeEventListener('pointerdown', outside, true);
+            document.removeEventListener('keydown', esc);
+        },
+    };
+}
+
+function ribbon({ get, set, option }, { drop, close }) {
     const holder = document.getElementById('top-settings-holder');
     if (!holder) return null;
     const box = document.createElement('div');
@@ -147,41 +212,6 @@ function ribbon({ get, set, option }) {
     const line = btn('wr-line', '行距');
     holder.append(box);
 
-    let list = null;   // 开着的下拉列表 { el, from }
-    const close = () => {
-        if (!list) return;
-        list.el.remove();
-        list.from.classList.remove('open');
-        list = null;
-    };
-
-    function drop(from, key) {
-        const was = list?.from;
-        close();
-        if (was === from) return;   // 再点一下 = 收起
-        const o = option(key);
-        if (!o) return;
-        const now = get(key);
-        const el = document.createElement('div');
-        el.id = 'wps_dropdown';
-        for (const c of choices(o)) {
-            const item = document.createElement('div');
-            item.textContent = c.label;
-            if (c.font) item.style.fontFamily = c.font;   // 字体列表里每一项用它自己的字体
-            if (c.value === now) item.className = 'on';
-            item.addEventListener('click', () => { close(); set(key, c.value); });
-            el.append(item);
-        }
-        const r = from.getBoundingClientRect();
-        el.style.left = r.left + 'px';
-        el.style.top = r.bottom + 2 + 'px';
-        el.style.minWidth = Math.max(r.width, 80) + 'px';
-        document.body.append(el);
-        el.querySelector('.on')?.scrollIntoView({ block: 'nearest' });
-        from.classList.add('open');
-        list = { el, from };
-    }
-
     // A+ / A-：在字号列表里往前、往后挪一档
     function step(d) {
         close();
@@ -196,18 +226,46 @@ function ribbon({ get, set, option }) {
     line.addEventListener('click', () => drop(line, 'line'));
     grow.addEventListener('click', () => step(1));
     shrink.addEventListener('click', () => step(-1));
-    // 点别处、按 Esc 收起
-    const outside = e => { if (list && !list.el.contains(e.target) && !list.from.contains(e.target)) close(); };
-    const esc = e => { if (e.key === 'Escape') close(); };
-    document.addEventListener('pointerdown', outside, true);
-    document.addEventListener('keydown', esc);
 
-    return () => {
-        close();
-        box.remove();
-        document.removeEventListener('pointerdown', outside, true);
-        document.removeEventListener('keydown', esc);
+    return () => box.remove();
+}
+
+// 「页面」选项卡顶上：纸张方向、纸张大小，右边一行小字写着现在是哪种
+function paper({ get, option }, { drop }) {
+    const head = document.querySelector('#Backgrounds');
+    if (!head) return null;
+    const box = document.createElement('div');
+    box.id = 'wps_paper';
+    const btn = (cls, label, key) => {
+        const b = document.createElement('div');
+        b.className = 'wp-btn ' + cls;
+        const s = document.createElement('span');
+        s.textContent = label;
+        b.append(s);
+        b.addEventListener('click', () => drop(b, key, refresh));
+        box.append(b);
     };
+    btn('wp-orient', '纸张方向', 'orient');
+    btn('wp-size', '纸张大小', 'paper');
+    const now = document.createElement('div');
+    now.className = 'wp-now';
+    box.append(now);
+    // 从这里选了、打开对话框时更新这行字（主题设置里改的，下次打开对话框时跟上）
+    const pick = key => {
+        const o = option(key), v = get(key) ?? o?.default;
+        return choices(o).find(c => c.value === v);
+    };
+    const refresh = () => {
+        const p = pick('paper'), o = pick('orient');
+        if (!p || !o) return;
+        const [w, h] = p.size.replace(/厘米/g, '').split(' x ');
+        now.textContent = `${p.name}　${o.label}　${o.value === 'landscape' ? h + ' × ' + w : w + ' × ' + h} 厘米`;
+    };
+    refresh();
+    head.prepend(box);
+    const toggle = document.getElementById('backgrounds-drawer-toggle');
+    toggle?.addEventListener('click', refresh);
+    return () => { toggle?.removeEventListener('click', refresh); box.remove(); };
 }
 
 // 选项卡 → 面板（和 base.css 里每个面板亮哪一格对应）

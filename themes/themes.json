@@ -1194,7 +1194,7 @@
     },
     {
         "family": "WPS文档",
-        "version": "1.2.3",
+        "version": "1.3.0",
         "variantLabel": "变体",
         "options": [
             {
@@ -1435,7 +1435,111 @@
             },
             {
                 "type": "head",
-                "label": "页面（也可以直接在标尺上拖，双击滑块恢复默认）"
+                "label": "页面（电脑。页边距也可以直接在标尺上拖，双击滑块恢复默认；纸张也可以在「页面」选项卡顶上换）"
+            },
+            {
+                "key": "paper",
+                "type": "select",
+                "label": "纸张大小",
+                "note": "屏幕放不下时（比如横向 A3），纸会缩到刚好放得下",
+                "default": "a4",
+                "choices": [
+                    {
+                        "value": "a4",
+                        "label": "A4（21 × 29.7 厘米），默认",
+                        "name": "A4",
+                        "size": "21厘米 x 29.7厘米",
+                        "css": "html:root:root { --wps-paper-pw: 21cm; --wps-paper-ph: 29.7cm; }"
+                    },
+                    {
+                        "value": "a3",
+                        "label": "A3（29.7 × 42 厘米）",
+                        "name": "A3",
+                        "size": "29.7厘米 x 42厘米",
+                        "css": "html:root:root { --wps-paper-pw: 29.7cm; --wps-paper-ph: 42cm; }"
+                    },
+                    {
+                        "value": "8k",
+                        "label": "8开（26 × 36.8 厘米）",
+                        "name": "8开",
+                        "size": "26厘米 x 36.8厘米",
+                        "css": "html:root:root { --wps-paper-pw: 26cm; --wps-paper-ph: 36.8cm; }"
+                    },
+                    {
+                        "value": "16k",
+                        "label": "16开（18.4 × 26 厘米）",
+                        "name": "16开",
+                        "size": "18.4厘米 x 26厘米",
+                        "css": "html:root:root { --wps-paper-pw: 18.4cm; --wps-paper-ph: 26cm; }"
+                    },
+                    {
+                        "value": "b16k",
+                        "label": "大16开（21 × 28.5 厘米）",
+                        "name": "大16开",
+                        "size": "21厘米 x 28.5厘米",
+                        "css": "html:root:root { --wps-paper-pw: 21cm; --wps-paper-ph: 28.5cm; }"
+                    },
+                    {
+                        "value": "32k",
+                        "label": "32开（13 × 18.4 厘米）",
+                        "name": "32开",
+                        "size": "13厘米 x 18.4厘米",
+                        "css": "html:root:root { --wps-paper-pw: 13cm; --wps-paper-ph: 18.4cm; }"
+                    },
+                    {
+                        "value": "b32k",
+                        "label": "大32开（14 × 20.3 厘米）",
+                        "name": "大32开",
+                        "size": "14厘米 x 20.3厘米",
+                        "css": "html:root:root { --wps-paper-pw: 14cm; --wps-paper-ph: 20.3cm; }"
+                    },
+                    {
+                        "value": "letter",
+                        "label": "信纸（21.59 × 27.94 厘米）",
+                        "name": "信纸",
+                        "size": "21.59厘米 x 27.94厘米",
+                        "css": "html:root:root { --wps-paper-pw: 21.59cm; --wps-paper-ph: 27.94cm; }"
+                    },
+                    {
+                        "value": "legal",
+                        "label": "法律专用纸（21.59 × 35.56 厘米）",
+                        "name": "法律专用纸",
+                        "size": "21.59厘米 x 35.56厘米",
+                        "css": "html:root:root { --wps-paper-pw: 21.59cm; --wps-paper-ph: 35.56cm; }"
+                    },
+                    {
+                        "value": "a5",
+                        "label": "A5（14.8 × 21 厘米）",
+                        "name": "A5",
+                        "size": "14.8厘米 x 21厘米",
+                        "css": "html:root:root { --wps-paper-pw: 14.8cm; --wps-paper-ph: 21cm; }"
+                    },
+                    {
+                        "value": "b5",
+                        "label": "B5 (JIS)（18.2 × 25.7 厘米）",
+                        "name": "B5 (JIS)",
+                        "size": "18.2厘米 x 25.7厘米",
+                        "css": "html:root:root { --wps-paper-pw: 18.2cm; --wps-paper-ph: 25.7cm; }"
+                    }
+                ]
+            },
+            {
+                "key": "orient",
+                "type": "select",
+                "label": "纸张方向",
+                "default": "portrait",
+                "choices": [
+                    {
+                        "value": "portrait",
+                        "label": "纵向",
+                        "css": "html:root:root { --wps-paper-w: var(--wps-paper-pw); }"
+                    },
+                    {
+                        "value": "landscape",
+                        "label": "横向",
+                        "css": "html:root:root { --wps-paper-w: var(--wps-paper-ph); }"
+                    }
+                ]
             },
             {
                 "key": "ml",
