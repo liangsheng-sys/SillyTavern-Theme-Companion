@@ -3012,5 +3012,77 @@
                 "formerFamily": "402 宿舍"
             }
         ]
+    },
+    {
+        "family": "写字台",
+        "version": "0.1.0",
+        "variantLabel": "变体",
+        "options": [
+            {
+                "type": "head",
+                "label": "写作目标"
+            },
+            {
+                "type": "number",
+                "var": "--dk-goal-session",
+                "label": "这一段的目标（字）",
+                "default": 500,
+                "min": 0,
+                "max": 100000,
+                "step": 100,
+                "note": "稿纸下面的进度圈。填 0 不显示目标"
+            },
+            {
+                "type": "number",
+                "var": "--dk-goal-day",
+                "label": "每天的目标（字）",
+                "default": 2000,
+                "min": 0,
+                "max": 200000,
+                "step": 500,
+                "note": "目录底下「今天写了」。只算你发出去的字，记在这台设备的浏览器里"
+            },
+            {
+                "type": "head",
+                "label": "排版"
+            },
+            {
+                "type": "select",
+                "key": "userStyle",
+                "attr": "dk-user",
+                "label": "「我」的楼层",
+                "default": "box",
+                "choices": [
+                    [
+                        "box",
+                        "浅底框（写给 AI 的要求）"
+                    ],
+                    [
+                        "prose",
+                        "和正文一样排"
+                    ]
+                ],
+                "note": "自己写正文多的话选「和正文一样排」"
+            },
+            {
+                "type": "toggle",
+                "var": "--dk-comp-size",
+                "label": "稿纸的字和正文一样大",
+                "default": true,
+                "on": "var(--dk-size)",
+                "off": "15px",
+                "note": "关掉后稿纸用小一号的字"
+            }
+        ],
+        "themes": [
+            {
+                "name": "写字台",
+                "file": "写字台.json",
+                "label": "写字台"
+            }
+        ],
+        "draft": true,
+        "blurb": "写作软件式的工作台：左边目录，中间前文和稿纸，右边设定集和笔记。给自己打很多字、边写边改世界书的人",
+        "module": "modules/desk.js"
     }
 ]
