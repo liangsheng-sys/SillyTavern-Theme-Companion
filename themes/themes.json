@@ -3015,7 +3015,7 @@
     },
     {
         "family": "写字台",
-        "version": "0.1.0",
+        "version": "0.2.0",
         "variantLabel": "变体",
         "options": [
             {
@@ -3044,7 +3044,72 @@
             },
             {
                 "type": "head",
+                "label": "写作"
+            },
+            {
+                "type": "toggle",
+                "key": "pairs",
+                "label": "成对符号自动补全",
+                "default": true,
+                "note": "打「『“（【《 自动补上右半边；空的一对中间按退格两边一起删"
+            },
+            {
+                "type": "toggle",
+                "key": "wakelock",
+                "label": "写作时屏幕常亮（手机）",
+                "default": true,
+                "note": "稿纸里有光标时屏幕不自动熄灭"
+            },
+            {
+                "type": "head",
+                "label": "手机"
+            },
+            {
+                "type": "select",
+                "key": "mtop",
+                "attr": "dk-mtop",
+                "label": "手机顶栏",
+                "default": "desk",
+                "choices": [
+                    [
+                        "desk",
+                        "写字台：浮动顶栏 + 工具面板"
+                    ],
+                    [
+                        "st",
+                        "酒馆原来的顶栏"
+                    ]
+                ],
+                "note": "写字台的顶栏只留目录、设定、工具三个按钮，酒馆的按钮都在「工具」里"
+            },
+            {
+                "type": "head",
                 "label": "排版"
+            },
+            {
+                "type": "select",
+                "var": "--dk-measure",
+                "label": "正文行宽",
+                "default": "38em",
+                "choices": [
+                    [
+                        "34em",
+                        "窄"
+                    ],
+                    [
+                        "38em",
+                        "适中"
+                    ],
+                    [
+                        "48em",
+                        "宽"
+                    ],
+                    [
+                        "100%",
+                        "铺满（只留两边留白）"
+                    ]
+                ],
+                "note": "一行太长不好读，所以默认收在中间。稿纸永远和正文一样宽"
             },
             {
                 "type": "select",

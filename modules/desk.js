@@ -18,6 +18,8 @@ const LS = {
 };
 // [按钮上的字, 插在前面的, 插在后面的]。心理用半角 *…*：酒馆的 Markdown 只认半角星号
 const SYMBOLS = [['「」', '「', '」'], ['『』', '『', '』'], ['——', '——', ''], ['……', '……', ''], ['＊＊', '*', '*'], ['【】', '【', '】']];
+// 符号条上的动作键：光标左右移、段首缩进（当前段开头插两个全角空格）、撤销
+const SYM_ACTS = [['left', '←', '光标左移'], ['right', '→', '光标右移'], ['indent', '缩进', '段首缩进（两个全角空格）'], ['undo', '撤销', '撤销']];
 
 const lsGet = (k, d = null) => { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 存不了就算了 */ } };
@@ -31,6 +33,32 @@ const short = n => n < 1000 ? String(n) : `${(n / 1000).toFixed(1).replace(/\.0$
 // 字数：去掉 HTML 标签、Markdown 记号和空白之后的字符数（中文一个字算一个）
 const plain = s => String(s ?? '').replace(/<[^>]*>/g, '').replace(/[*_`#>~|]/g, '');
 const count = s => plain(s).replace(/\s+/g, '').length;
+// 章节标记：某一行以【第X章】「第X章」或 Chapter N / CHAPTER N / Ch. N / Part N 开头，就从这一楼起算一章
+const CH_NUM = '[〇零一二两三四五六七八九十百千万0-9０-９]+';
+const CH_RE = new RegExp(`^[\\s#>*_]*(?:【\\s*(第${CH_NUM}章[^】]{0,30})】|「\\s*(第${CH_NUM}章[^」]{0,30})」|((?:Chapter|CHAPTER|Ch\\.|CH\\.|Part|PART)\\s*(?:\\d+|[IVXLC]+)\\b[^\\n]{0,30}))`);
+// 单独成行的标题：行首（可带 # 号、空白）是「第X章」或 Chapter/CHAPTER/Ch./Part N，整行不长于 30 字，后面可以跟章名
+// （「第十二章 雾散」「## Chapter 3: Fog」算；「第十二章的内容……」这种句子不算：章字后面得是空白或标点）
+const CH_LINE_ZH = new RegExp(`^(第${CH_NUM}章)(?:[\\s:：·、.．\\-—–]+\\S.*)?$`);
+const CH_LINE_EN = /^(?:Chapter|CHAPTER|Ch\.|CH\.|Part|PART)\s*(?:\d+|[IVXLC]+)(?:[\s:：.\-—–]+\S.*)?$/;
+function chapterOf(s) {
+    const t = String(s ?? '');
+    if (!/章|chapter|ch\.|part/i.test(t)) return null;
+    for (const raw of t.replace(/<[^>]*>/g, '').split('\n')) {
+        const m = raw.match(CH_RE);
+        if (m && (m[1] || m[2])) return (m[1] || m[2]).trim();
+        const line = raw.replace(/^[\s#>*_]+/, '').replace(/[\s*_]+$/, '');
+        if (!line || line.length > 30) continue;
+        if (CH_LINE_ZH.test(line) || CH_LINE_EN.test(line)) return line;
+    }
+    return null;
+}
+// 楼层时间：「2026年12月1日 20:11」这类只留月日和时间
+const shortDate = s => { const m = String(s ?? '').match(/(\d{1,2})月(\d{1,2})日\s*(\d{1,2}:\d{2})/); return m ? `${m[1]}-${m[2]} ${m[3]}` : ''; };
+// 两行摘要：前 90 个字
+const summary = s => plain(s).replace(/\s+/g, ' ').trim().slice(0, 90);
+
+// 整楼都是网页代码（角色卡的美化）：去掉标签后没字，原文里却有标签
+const isWeb = (s, n = count(s)) => !n && /<[a-z!][^>]*>/i.test(String(s ?? ''));
 // 开头一句：第一行有字的
 const firstLine = s => {
     for (const line of plain(s).split('\n')) {
@@ -48,6 +76,7 @@ const ICON = {
     focus: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
     search: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>',
     close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+    tools: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg>',
 };
 
 export default function desk(api = {}) {
@@ -92,7 +121,15 @@ export default function desk(api = {}) {
     const tbR = mk('div', { id: 'dk_tb_right', className: 'dk-tb' },
         `<span class="dk-tb-title"><b id="dk_title"></b></span><span class="dk-cap" id="dk_total"></span>
         <button type="button" class="dk-ib" id="dk_btn_focus" title="专注模式（Esc 退出）" aria-label="专注模式">${ICON.focus}</button>
+        <button type="button" class="dk-ib" id="dk_btn_tools" title="工具" aria-label="工具">${ICON.tools}</button>
         <button type="button" class="dk-ib" id="dk_btn_insp" title="设定和笔记" aria-label="设定和笔记"><span class="dk-pc">${ICON.insp}</span><span class="dk-m">${ICON.doc}</span></button>`);
+    // 手机：浮动圆角顶栏（≡ 目录 / 聊天名 / 设定 / 工具），酒馆的顶栏图标收进「工具」面板。主题设置「手机顶栏」选「酒馆原来的顶栏」就不用它
+    const mbar = mk('div', { id: 'dk_mbar' }, `
+        <button type="button" class="dk-ib" id="dk_m_binder" title="目录" aria-label="目录">${ICON.menu}</button>
+        <span class="dk-mtitle" id="dk_mtitle"></span>
+        <button type="button" class="dk-ib" id="dk_m_insp" title="设定和笔记" aria-label="设定和笔记">${ICON.doc}</button>
+        <button type="button" class="dk-ib" id="dk_m_tools" title="工具" aria-label="工具">${ICON.tools}</button>`);
+    document.body.append(mbar);
     holder.prepend(tbL);
     holder.append(tbR);
     // 酒馆在 <html> 上听 mousedown / touchstart：点在抽屉外面就把抽屉收起。我们的按钮照常算「外面」，不拦
@@ -106,8 +143,7 @@ export default function desk(api = {}) {
             <button type="button" class="dk-ib dk-sm dk-m" id="dk_bclose" title="收起" aria-label="收起">${ICON.close}</button></div>
         <div class="dk-blist" id="dk_blist" role="list"></div>
         <div class="dk-bfoot"><div class="dk-row2"><span class="dk-cap">今天写了</span><span id="dk_daytext"></span></div>
-            <div class="dk-bar"><i id="dk_daybar"></i></div>
-            <div class="dk-bmodes"><button type="button" class="dk-chip" id="dk_mfocus">专注模式</button><button type="button" class="dk-chip" id="dk_mfp">聚焦段落</button></div></div>`);
+            <div class="dk-bar"><i id="dk_daybar"></i></div></div>`);
     const inspector = mk('aside', { id: 'dk_inspector', className: 'dk-panel' }, `
         <div class="dk-grip dk-m" aria-hidden="true"></div>
         <div class="dk-tabs" role="tablist">
@@ -119,12 +155,12 @@ export default function desk(api = {}) {
         <div class="dk-pane" id="dk_lore" data-pane="lore"></div>
         <div class="dk-pane" id="dk_notes" data-pane="notes">
             <section class="dk-nsec">
-                <div class="dk-nh"><span>作者注</span><span class="dk-badge dk-badge-ai">会发给 AI</span></div>
+                <div class="dk-nh"><span>作者注</span><span class="dk-badge dk-badge-ai">会发给 AI</span><span class="dk-sp"></span><button type="button" class="dk-max fa-solid fa-maximize" data-for="dk_an" title="放大编辑" aria-label="放大编辑"></button></div>
                 <textarea id="dk_an" class="dk-box dk-serif" spellcheck="false" placeholder="写给 AI 的长期提醒：文风、视角、别忘了的事……"></textarea>
                 <button type="button" class="dk-link" id="dk_an_meta" title="在酒馆的作者注面板里改位置和频率"></button>
             </section>
             <section class="dk-nsec dk-grow">
-                <div class="dk-nh"><span>便签</span><span class="dk-badge">只有你看得到</span></div>
+                <div class="dk-nh"><span>便签</span><span class="dk-badge">只有你看得到</span><span class="dk-sp"></span><button type="button" class="dk-max fa-solid fa-maximize" data-for="dk_pad" title="放大编辑" aria-label="放大编辑"></button></div>
                 <textarea id="dk_pad" class="dk-box" spellcheck="false" placeholder="大纲、待定的事、灵感……"></textarea>
                 <div class="dk-cap">存在这个聊天里，不进提示词。换聊天就是另一张便签。</div>
             </section>
@@ -161,6 +197,8 @@ export default function desk(api = {}) {
         applyCompH();
     }
     listen(byId('dk_btn_binder'), 'click', () => setPanel(binder, !isOpen(binder)));
+    listen(byId('dk_m_binder'), 'click', () => setPanel(binder, !isOpen(binder)));
+    listen(byId('dk_m_insp'), 'click', () => setPanel(inspector, !isOpen(inspector)));
     listen(byId('dk_btn_insp'), 'click', () => setPanel(inspector, !isOpen(inspector)));
     listen(byId('dk_bclose'), 'click', () => setPanel(binder, false));
     listen(byId('dk_iclose'), 'click', () => setPanel(inspector, false));
@@ -192,49 +230,107 @@ export default function desk(api = {}) {
     function rowHtml(i, m, n) {
         const me = !!m.is_user;
         const hid = !!m.is_system;
-        const t = firstLine(m.mes) || (hid ? '（空）' : '…');
-        return `<div class="dk-row${me ? ' dk-me' : ''}${hid ? ' dk-hid' : ''}" data-i="${i}" role="listitem" tabindex="-1" title="${esc(t)}">`
+        const web = isWeb(m.mes, n);
+        const t = web ? '' : (firstLine(m.mes) || (hid ? '（空）' : '…'));
+        return `<div class="dk-row${me ? ' dk-me' : ''}${hid ? ' dk-hid' : ''}" data-i="${i}" role="listitem" tabindex="-1" title="${web ? '这一楼整楼是网页（角色卡的美化），没有正文字' : esc(t)}">`
             + `<span class="dk-n">${i + 1}</span><span class="dk-who">${me ? '我' : 'AI'}</span>`
-            + `<span class="dk-t">${esc(t)}</span>`
-            + (hid ? '<span class="dk-hidtag" title="这一楼被隐藏了（酒馆的 /hide），不会发给 AI">不发给 AI</span>' : `<span class="dk-c">${short(n)}</span>`)
+            + `<span class="dk-t">${web ? '<span class="dk-webtag">网页</span>' : esc(t)}</span>`
+            + (hid ? '<span class="dk-hidtag" title="这一楼被隐藏了（酒馆的 /hide），不会发给 AI">不发给 AI</span>' : `<span class="dk-c">${web ? '—' : short(n)}</span>`)
+            // 手机上的三层：粗体「第 12 段 · AI」/ 两行摘要 / 时间 · 字数（电脑上不显示）
+            + `<span class="dk-rt">第 ${i + 1} 段 · ${me ? '我' : 'AI'}${hid ? '<span class="dk-hidtag">不发给 AI</span>' : ''}</span>`
+            + `<span class="dk-rs">${web ? '<span class="dk-webtag">网页</span>' : esc(summary(m.mes))}</span>`
+            + `<span class="dk-rm">${esc([shortDate(m.send_date), web ? '—' : `${num(n)} 字`].filter(Boolean).join(' · '))}</span>`
             + '</div>';
     }
     let curId = null;
+    // 目录的每一行记在 rowEls[i]（分章以后行不全在 blist 底下，不能按 children 取）
+    let rowEls = [];
+    let heads = [];        // 每楼的章节标记（没有就是 null）
+    let chapSig = '';
+    let lastBody = null;   // 新行往哪里加（最后一章的身体，没分章就是 blist）
+    const shutKey = () => `dk_chap_shut:${chatId() || ''}`;
+    let chapShut = new Set();
+    function chapterHead(start, end, title) {
+        let n = 0;
+        for (let k = start; k < end; k++) n += counts[k] || 0;
+        const shut = chapShut.has(title + '@' + start);
+        return `<button type="button" class="dk-chap${shut ? ' dk-shut' : ''}" data-ch="${esc(title)}@${start}" aria-expanded="${!shut}"><svg class="dk-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg><span class="dk-chn">${esc(title)}</span><span class="dk-chm">${end - start} 段 · ${short(n)} 字</span></button>`;
+    }
     function renderBinder(full = false) {
         if (dead) return;
         const c = chat();
-        if (full || rowSig.length > c.length) {
-            rowSig = []; counts = [];
-            blist.textContent = '';
-        }
-        const rows = blist.children;
-        let html = '';
+        // 先算每楼的签名、字数、章节标记
+        const changed = [];
+        if (full || rowSig.length > c.length) { rowSig = []; counts = []; heads = []; full = true; }
         const start = rowSig.length;
         for (let i = 0; i < c.length; i++) {
-            const m = c[i];
-            const sig = sigOf(m);
-            if (i < start) {
-                if (rowSig[i] === sig) continue;
-                counts[i] = count(m.mes);
-                rowSig[i] = sig;
-                const tmp = document.createElement('div');
-                tmp.innerHTML = rowHtml(i, m, counts[i]);
-                rows[i]?.replaceWith(tmp.firstChild);
+            const sig = sigOf(c[i]);
+            if (i < start && rowSig[i] === sig) continue;
+            rowSig[i] = sig;
+            counts[i] = count(c[i].mes);
+            heads[i] = chapterOf(c[i].mes);
+            if (i < start) changed.push(i);
+        }
+        const chaps = [];
+        for (let i = 0; i < c.length; i++) if (heads[i]) chaps.push({ i, title: heads[i] });
+        const sig = chaps.map(x => `${x.i}:${x.title}`).join('|');
+        if (sig !== chapSig) { full = true; chapSig = sig; }
+        if (full) {
+            chapShut = new Set(lsGet(shutKey(), []) || []);
+            let html = '';
+            if (!chaps.length) {
+                for (let i = 0; i < c.length; i++) html += rowHtml(i, c[i], counts[i]);
+                blist.innerHTML = html;
+                lastBody = blist;
             } else {
-                counts[i] = count(m.mes);
-                rowSig[i] = sig;
-                html += rowHtml(i, m, counts[i]);
+                // 第一章之前的楼归「开头」
+                const groups = [];
+                if (chaps[0].i > 0) groups.push({ i: 0, title: '开头' });
+                groups.push(...chaps);
+                groups.forEach((g, k) => {
+                    const end = k + 1 < groups.length ? groups[k + 1].i : c.length;
+                    let rows = '';
+                    for (let i = g.i; i < end; i++) rows += rowHtml(i, c[i], counts[i]);
+                    const shut = chapShut.has(g.title + '@' + g.i);
+                    html += `<div class="dk-cgroup">${chapterHead(g.i, end, g.title)}<div class="dk-cbody"${shut ? ' hidden' : ''}>${rows}</div></div>`;
+                });
+                blist.innerHTML = html;
+                lastBody = blist.querySelector('.dk-cgroup:last-child .dk-cbody');
+            }
+            rowEls = [...blist.querySelectorAll('.dk-row[data-i]')];
+        } else {
+            for (const i of changed) {
+                const tmp = document.createElement('div');
+                tmp.innerHTML = rowHtml(i, c[i], counts[i]);
+                const el = tmp.firstChild;
+                rowEls[i]?.replaceWith(el);
+                rowEls[i] = el;
+            }
+            if (c.length > rowEls.length) {
+                let html = '';
+                for (let i = rowEls.length; i < c.length; i++) html += rowHtml(i, c[i], counts[i]);
+                draftRow?.remove();
+                lastBody.insertAdjacentHTML('beforeend', html);
+                rowEls = [...blist.querySelectorAll('.dk-row[data-i]')];
+            }
+            // 各章的段数、字数
+            if (chaps.length) {
+                blist.querySelectorAll('.dk-cgroup').forEach(g => {
+                    const rows = g.querySelectorAll('.dk-row[data-i]');
+                    let n = 0;
+                    rows.forEach(r => { n += counts[Number(r.dataset.i)] || 0; });
+                    g.querySelector('.dk-chm').textContent = `${rows.length} 段 · ${short(n)} 字`;
+                });
             }
         }
-        if (draftRow) { draftRow.remove(); }
-        if (html) blist.insertAdjacentHTML('beforeend', html);
+        draftRow?.remove();
         draftRow = document.createElement('div');
         draftRow.className = 'dk-row dk-me dk-draftrow';
         draftRow.dataset.draft = '1';
         blist.append(draftRow);
         paintDraftRow();
-        byId('dk_bcount').textContent = `${c.length} 段`;
-        const total = counts.reduce((a, b) => a + (b || 0), 0);
+        byId('dk_bcount').textContent = chaps.length ? `${chaps.length} 章 · ${c.length} 段` : `${c.length} 段`;
+        const total = counts.reduce((x, y) => x + (y || 0), 0);
         byId('dk_total').textContent = `全文 ${num(total)} 字`;
         byId('dk_cnum').textContent = String(c.length + 1);
         markCur(curId, true);
@@ -243,7 +339,9 @@ export default function desk(api = {}) {
     function paintDraftRow() {
         if (!draftRow) return;
         const n = count(ta.value);
-        draftRow.innerHTML = `<span class="dk-n">${chat().length + 1}</span><span class="dk-who">我</span><span class="dk-t">${ta.value.trim() ? esc(firstLine(ta.value)) : '正在写…'}</span><span class="dk-c">${n ? short(n) : ''}</span>`;
+        const t = ta.value.trim() ? esc(firstLine(ta.value)) : '正在写…';
+        draftRow.innerHTML = `<span class="dk-n">${chat().length + 1}</span><span class="dk-who">我</span><span class="dk-t">${t}</span><span class="dk-c">${n ? short(n) : ''}</span>`
+            + `<span class="dk-rt">第 ${chat().length + 1} 段 · 我</span><span class="dk-rs">${t}</span><span class="dk-rm">稿纸${n ? ` · ${num(n)} 字` : ''}</span>`;
     }
     // 节流：生成中最多每 400ms 重画一次（只重画变了的行，通常只有最后一行）
     let rbT = 0, rbLast = 0;
@@ -261,6 +359,7 @@ export default function desk(api = {}) {
             else if (c.characterId !== undefined && c.characterId !== null) name = c.characters?.[c.characterId]?.name || '';
         } catch { /* 忽略 */ }
         byId('dk_title').textContent = name;
+        byId('dk_mtitle').textContent = name;
         byId('dk_ftitle').textContent = name;
     }
 
@@ -350,6 +449,17 @@ export default function desk(api = {}) {
     listen(byId('dk_rload'), 'click', () => { const i = readerAt; jumpTo(i, true); });
 
     listen(blist, 'click', e => {
+        const ch = e.target.closest('.dk-chap');
+        if (ch) {
+            const body = ch.nextElementSibling;
+            const shut = !body.hidden;
+            body.hidden = shut;
+            ch.classList.toggle('dk-shut', shut);
+            ch.setAttribute('aria-expanded', String(!shut));
+            if (shut) chapShut.add(ch.dataset.ch); else chapShut.delete(ch.dataset.ch);
+            lsSet(shutKey(), [...chapShut]);
+            return;
+        }
         const row = e.target.closest('.dk-row');
         if (!row) return;
         if (isMobile()) setPanel(binder, false);
@@ -365,8 +475,8 @@ export default function desk(api = {}) {
         if (!quiet && curId === i && blist.querySelector('.dk-cur')) return;
         curId = i;
         blist.querySelector('.dk-cur')?.classList.remove('dk-cur');
-        const row = blist.children[i];
-        if (row && !row.dataset.draft) row.classList.add('dk-cur');
+        const row = rowEls[i];
+        if (row) row.classList.add('dk-cur');
         if (!quiet) scrollCurIntoView();
     }
     function scrollCurIntoView(center = false) {
@@ -413,7 +523,8 @@ export default function desk(api = {}) {
         const hid = node.getAttribute('is_system') === 'true';
         const me = node.getAttribute('is_user') === 'true';
         const what = me ? '我' : (m.extra?.type === 'narrator' ? '旁白' : 'AI');
-        const tag = `${i + 1} · ${what}${me ? ' · 写给 AI 的要求' : ` · ${num(count(m.mes))} 字`}${hid ? ' · 不发给 AI' : ''}`;
+        const n = count(m.mes);
+        const tag = `${i + 1} · ${what}${me ? ' · 写给 AI 的要求' : isWeb(m.mes, n) ? ' · 网页' : ` · ${num(n)} 字`}${hid ? ' · 不发给 AI' : ''}`;
         if (name.dataset.dk !== tag) name.dataset.dk = tag;
     }
     const tagAll = () => chatEl.querySelectorAll('.mes').forEach(tagMes);
@@ -426,14 +537,39 @@ export default function desk(api = {}) {
     formSheld.before(split);
     const chead = mk('div', { id: 'dk_chead' }, `
         <span class="dk-ctitle">稿纸 · 第 <b id="dk_cnum"></b> 段</span><span class="dk-cap" id="dk_saved"></span><span class="dk-sp"></span>
+        <button type="button" class="dk-max fa-solid fa-maximize" data-for="send_textarea" title="放大编辑" aria-label="放大编辑"></button>
         <button type="button" class="dk-chip" id="dk_tw" title="光标所在的行一直停在稿纸中间">打字机</button>
         <button type="button" class="dk-chip" id="dk_fp" title="只有光标所在的那一段是深色，其它段变淡">聚焦段落</button>`);
-    const syms = mk('div', { id: 'dk_syms' }, SYMBOLS.map(([label], i) => `<button type="button" class="dk-sym" data-i="${i}">${esc(label)}</button>`).join(''));
-    sendForm.before(chead, syms);
+    const syms = mk('div', { id: 'dk_syms' }, SYMBOLS.map(([label], i) => `<button type="button" class="dk-sym" data-i="${i}">${esc(label)}</button>`).join('')
+        + SYM_ACTS.map(([k, label, title]) => `<button type="button" class="dk-sym dk-symact" data-act="${k}" title="${title}" aria-label="${title}">${label}</button>`).join(''));
+    sendForm.before(chead);
+    sendForm.after(syms);   // 手机上贴着稿纸底部（键盘弹出时就贴着键盘）
+    // 手机：右上角的字数小胶囊（本段 / 目标；选中文字时 选中 / 本段）
+    const wpill = mk('div', { id: 'dk_wpill', ariaLive: 'polite' });
+    formSheld.append(wpill);
     const cfoot = mk('div', { id: 'dk_cfoot' }, `
         <svg class="dk-ring" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="9"/><circle class="dk-ring-on" cx="11" cy="11" r="9" pathLength="100"/></svg>
         <span class="dk-ccount"><b id="dk_ccount">0</b><span class="dk-cap" id="dk_cgoal"></span></span>`);
     items.append(cfoot);
+    const enterBtn = mk('button', { type: 'button', id: 'dk_enter', className: 'dk-chip', title: '回车键是换行还是发送（酒馆自己的设置「回车发送」）' });
+    cfoot.append(enterBtn);
+    // 酒馆的值：-1 关（回车换行）/ 0 自动（电脑发送、手机换行）/ 1 开（回车发送）
+    const enterSends = () => { try { return !!ctx().shouldSendOnEnter?.(); } catch { return !isMobile(); } };
+    function paintEnter() {
+        const t = enterSends() ? '回车：发送' : '回车：换行';
+        enterBtn.textContent = t;
+        const tb = document.querySelector('.dk-tool[data-tool="enter"] .dk-tlabel');
+        if (tb) tb.textContent = t;
+    }
+    function toggleEnter() {
+        const sel = $('#send_on_enter');
+        const v = enterSends() ? '-1' : '1';
+        if (sel.length) sel.val(v).trigger('change');   // 酒馆自己存
+        later(paintEnter, 50);
+        toast(v === '1' ? '回车发送，Shift+回车换行' : '回车换行，点「发送」发出去');
+    }
+    listen(enterBtn, 'click', toggleEnter);
+    $(document).on('change.dkdesk', '#send_on_enter', () => later(paintEnter, 30));
     const cont = mk('button', { type: 'button', id: 'dk_cont', className: 'dk-btn', title: '让 AI 接着上一段往下写（酒馆的「继续」）' }, '<span class="dk-pc">让 AI 接着写</span><span class="dk-m">接着写</span>');
     rightForm.prepend(cont);
     listen(cont, 'click', () => byId('option_continue')?.click());
@@ -489,7 +625,15 @@ export default function desk(api = {}) {
         cfoot.querySelector('.dk-ring').style.display = goal ? '' : 'none';
         cfoot.querySelector('.dk-ring-on').style.strokeDasharray = `${Math.min(100, goal ? n / goal * 100 : 0)} 100`;
         fhint.textContent = `${isMobile() ? '右上角退出专注' : 'Esc 退出专注'} · 打字机${tw ? '开' : '关'} · 聚焦段落${fp ? '开' : '关'}`;
+        paintPill(n, goal);
         paintDraftRow();
+    }
+    function paintPill(n = count(ta.value), goal = Number(opt('--dk-goal-session', 500)) || 0) {
+        const s0 = ta.selectionStart, e0 = ta.selectionEnd;
+        const sel = document.activeElement === ta && e0 > s0 ? count(ta.value.slice(s0, e0)) : 0;
+        const txt = sel ? `选中 ${num(sel)} / ${num(n)}` : goal ? `${num(n)} / ${num(goal)}` : num(n);
+        if (wpill.textContent !== txt) wpill.textContent = txt;
+        wpill.classList.toggle('dk-sel', !!sel);
     }
     // 每天写了多少：存在酒馆设置里（extensionSettings.desk.daily = { 'YYYY-MM-DD': 字数 }），换设备也在，只留最近 400 天
     function dailyStore() {
@@ -624,7 +768,6 @@ export default function desk(api = {}) {
         sendForm.classList.toggle('dk-fp', on);
         byId('dk_fp').classList.toggle('dk-on', on);
         byId('dk_fp').setAttribute('aria-pressed', on);
-        byId('dk_mfp').classList.toggle('dk-on', on);
         if (on) syncMirror(); else mirror.textContent = '';
         paintCount();
     }
@@ -670,7 +813,7 @@ export default function desk(api = {}) {
     listen(byId('dk_tw'), 'click', () => setTw(!tw));
     listen(byId('dk_fp'), 'click', () => setFp(!fp));
     listen(ta, 'scroll', () => { if (fp) mirror.scrollTop = ta.scrollTop; });
-    const onCaret = () => { if (fp) syncMirror(); if (tw) centerCaretSoon(); };
+    const onCaret = () => { if (fp) syncMirror(); if (tw) centerCaretSoon(); paintPill(); };
     listen(ta, 'keyup', onCaret);
     listen(ta, 'click', onCaret);
     listen(ta, 'focus', onCaret);
@@ -690,12 +833,187 @@ export default function desk(api = {}) {
         else if (b && sel) { ta.setSelectionRange(s + a.length, s + a.length + sel.length); }
     }
     listen(syms, 'pointerdown', e => { if (e.target.closest('.dk-sym')) e.preventDefault(); });   // 不让输入框失焦（键盘别收起来）
+    function symAct(k) {
+        ta.focus();
+        const s0 = ta.selectionStart, e0 = ta.selectionEnd;
+        if (k === 'left') { const p = Math.max(0, (s0 === e0 ? s0 : s0) - (s0 === e0 ? 1 : 0)); ta.setSelectionRange(p, p); }
+        else if (k === 'right') { const p = Math.min(ta.value.length, (s0 === e0 ? e0 : e0) + (s0 === e0 ? 1 : 0)); ta.setSelectionRange(p, p); }
+        else if (k === 'undo') { try { document.execCommand('undo'); } catch { /* 浏览器不支持就算了 */ } }
+        else if (k === 'indent') {
+            const lineStart = ta.value.lastIndexOf('\n', s0 - 1) + 1;
+            if (ta.value.startsWith('　　', lineStart)) return;
+            ta.setSelectionRange(lineStart, lineStart);
+            let ok = false;
+            try { ok = document.execCommand('insertText', false, '　　'); } catch { ok = false; }
+            if (!ok) { ta.setRangeText('　　', lineStart, lineStart, 'end'); ta.dispatchEvent(new Event('input', { bubbles: true })); }
+            ta.setSelectionRange(s0 + 2, e0 + 2);
+        }
+        onCaret();
+    }
     listen(syms, 'click', e => {
         const btn = e.target.closest('.dk-sym');
         if (!btn) return;
+        if (btn.dataset.act) { symAct(btn.dataset.act); return; }
         const [, a, b] = SYMBOLS[Number(btn.dataset.i)];
         insertPair(a, b);
     });
+
+    // ================================================================
+    // 工具：手机是底部面板（写作功能 + 酒馆顶栏的那些按钮，两列网格），电脑是顶栏「工具」按钮下的菜单（只有写作功能）
+    // ================================================================
+    const tools = mk('div', { id: 'dk_tools', hidden: true }, `
+        <div class="dk-tpanel" role="dialog" aria-label="工具">
+            <div class="dk-grip dk-m" aria-hidden="true"></div>
+            <div class="dk-thead dk-m"><span class="dk-ph">工具</span><span class="dk-sp"></span><button type="button" class="dk-ib dk-sm" id="dk_tclose" title="收起" aria-label="收起">${ICON.close}</button></div>
+            <div class="dk-tbody">
+                <div class="dk-tsec">写作</div><div class="dk-tgrid" id="dk_twrite"></div>
+                <div class="dk-tsec dk-tst">酒馆</div><div class="dk-tgrid dk-tst" id="dk_tst"></div>
+            </div>
+        </div>`);
+    document.body.append(tools);
+    // 酒馆顶栏每个按钮叫什么（按 id）；别的扩展加的按钮取它自己的 title
+    const ST_NAMES = {
+        'ai-config-button': 'AI 设置', 'sys-settings-button': '连接', 'advanced-formatting-button': '格式', 'WI-SP-button': '世界书',
+        'user-settings-button': '用户设置', 'backgrounds-button': '背景', 'extensions-settings-button': '扩展',
+        'persona-management-button': '用户角色', rightNavHolder: '角色',
+    };
+    let write = null;   // desk-write.js 给的 { tools, onBeforeSend, onChatChanged, cleanup }
+    const toolIcon = cls => `<i class="dk-ticon ${esc(cls)}" aria-hidden="true"></i>`;
+    function writeTools() {
+        const list = [];
+        for (const t of write?.tools || []) list.push({ id: `w_${t.id}`, label: t.label, icon: `fa-solid ${t.icon || 'fa-pen'}`, run: t.run });
+        list.push({ id: 'enter', label: enterSends() ? '回车：发送' : '回车：换行', icon: 'fa-solid fa-turn-down fa-rotate-90', run: toggleEnter, keep: true });
+        if (isMobile()) {
+            list.push({ id: 'tw', label: `打字机${tw ? '：开' : ''}`, icon: 'fa-solid fa-i-cursor', run: () => setTw(!tw), keep: true, on: tw });
+            list.push({ id: 'fp', label: `聚焦段落${fp ? '：开' : ''}`, icon: 'fa-solid fa-paragraph', run: () => setFp(!fp), keep: true, on: fp });
+            list.push({ id: 'focus', label: '专注模式', icon: 'fa-solid fa-expand', run: () => setFocus(true) });
+            list.push({ id: 'max', label: '放大稿纸', icon: 'fa-solid fa-maximize', run: () => { const b = chead.querySelector('.dk-max'); if (b) maximize(b); } });
+            list.push({ id: 'search', label: '搜索', icon: 'fa-solid fa-magnifying-glass', run: openSearch });
+        }
+        return list;
+    }
+    function stTools() {
+        const out = [];
+        for (const d of holder.children) {
+            if (!d.classList.contains('drawer') || d.id?.startsWith('dk_')) continue;
+            const icon = d.querySelector('.drawer-icon');
+            if (!icon) continue;
+            const label = ST_NAMES[d.id] || icon.getAttribute('title') || d.querySelector('[title]')?.getAttribute('title') || '扩展按钮';
+            const cls = [...icon.classList].filter(c => /^fa-/.test(c) && !['fa-fw'].includes(c)).join(' ');
+            out.push({ id: `st_${d.id || out.length}`, label, icon: cls ? `fa-solid ${cls}` : 'fa-solid fa-square', img: icon.tagName === 'IMG' ? icon.getAttribute('src') : null,
+                run: () => (d.querySelector(':scope > .drawer-toggle') || icon).click() });
+        }
+        return out;
+    }
+    let toolList = [];
+    function renderTools() {
+        const w = writeTools(), st = isMobile() ? stTools() : [];
+        toolList = [...w, ...st];
+        const cell = t => `<button type="button" class="dk-tool${t.on ? ' dk-on' : ''}" data-tool="${esc(t.id)}">${t.img ? `<img class="dk-ticon" src="${esc(t.img)}" alt="">` : toolIcon(t.icon)}<span class="dk-tlabel">${esc(t.label)}</span></button>`;
+        byId('dk_twrite').innerHTML = w.map(cell).join('');
+        byId('dk_tst').innerHTML = st.map(cell).join('');
+    }
+    function openTools() {
+        renderTools();
+        watchDrawers();   // 别的扩展可能后来才加了抽屉
+        if (isMobile()) { setPanel(binder, false); setPanel(inspector, false); }
+        else {
+            const r = byId('dk_btn_tools').getBoundingClientRect();
+            tools.style.setProperty('--dk-tools-top', `${Math.round(r.bottom + 6)}px`);
+            tools.style.setProperty('--dk-tools-right', `${Math.round(window.innerWidth - r.right)}px`);
+        }
+        tools.hidden = false;
+        byId('dk_btn_tools').classList.add('dk-on');
+        byId('dk_m_tools').classList.add('dk-on');
+    }
+    function closeTools() {
+        tools.hidden = true;
+        byId('dk_btn_tools').classList.remove('dk-on');
+        byId('dk_m_tools').classList.remove('dk-on');
+    }
+    offs.push(() => { tools.style.removeProperty('--dk-tools-top'); });
+    listen(byId('dk_btn_tools'), 'click', () => (tools.hidden ? openTools() : closeTools()));
+    listen(byId('dk_m_tools'), 'click', () => (tools.hidden ? openTools() : closeTools()));
+    listen(byId('dk_tclose'), 'click', closeTools);
+    listen(tools, 'mousedown', e => { if (e.target === tools) closeTools(); });
+    listen(tools, 'click', e => {
+        const b = e.target.closest('.dk-tool');
+        if (!b) return;
+        const t = toolList.find(x => x.id === b.dataset.tool);
+        if (!t) return;
+        if (!t.keep) closeTools();
+        try { t.run?.(); } catch (err) { console.warn('[写字台] 工具出错', err); }
+        if (t.keep) later(renderTools, 30);
+    });
+
+    // 写作功能模块 desk-write.js（另一个文件；载不到就没有那一组）
+    (async () => {
+        try {
+            const url = new URL('./desk-write.js' + new URL(import.meta.url).search, import.meta.url).href;
+            const m = await import(url);
+            if (dead) return;
+            const fn = m.mountWrite || m.default;
+            const r = fn?.({ st: ctx(), api, textarea: ta, isMobile, toast, chatKey: chatId });
+            if (dead) { try { r?.cleanup?.(); } catch { /* 忽略 */ } return; }
+            write = r && typeof r === 'object' ? r : null;
+            if (!tools.hidden) renderTools();
+        } catch (e) {
+            console.warn('[写字台] 写作功能没载入', e);
+        }
+    })();
+    offs.push(() => { try { write?.cleanup?.(); } catch (e) { console.warn('[写字台] 写作功能清理失败', e); } write = null; });
+    // 发送之前：给写作功能存一份稿纸（点发送键、或回车发送时）
+    const beforeSend = () => { try { if (ta.value.trim()) write?.onBeforeSend?.(); } catch { /* 忽略 */ } };
+    listen(byId('send_but') || document, 'click', e => { if (e.currentTarget.id === 'send_but') beforeSend(); }, true);
+    listen(ta, 'keydown', e => {
+        if (e.key === 'Enter' && !e.isComposing && ((enterSends() && !e.shiftKey && !e.ctrlKey && !e.altKey) || e.ctrlKey)) beforeSend();
+    }, true);
+
+    // 写字台顶栏模式下酒馆的顶栏按钮都藏了：抽屉开着时右上角给一个 ×（点了关掉，回到写作页）
+    const dclose = mk('button', { type: 'button', id: 'dk_dclose', className: 'dk-ib', title: '关掉这个面板', ariaLabel: '关掉这个面板', hidden: true }, ICON.close);
+    document.body.append(dclose);
+    const openDrawer = () => holder.querySelector(':scope > .drawer > .drawer-content.openDrawer');
+    const syncDclose = () => { const on = !!openDrawer(); if (dclose.hidden === on) dclose.hidden = !on; };
+    const drawerMo = new MutationObserver(syncDclose);
+    const watchDrawers = () => {
+        drawerMo.disconnect();
+        holder.querySelectorAll(':scope > .drawer > .drawer-content').forEach(d => drawerMo.observe(d, { attributes: true, attributeFilter: ['class'] }));
+        drawerMo.observe(holder, { childList: true });
+    };
+    watchDrawers();
+    offs.push(() => drawerMo.disconnect());
+    listen(dclose, 'click', () => {
+        const d = openDrawer()?.closest('.drawer');
+        if (!d) { dclose.hidden = true; return; }
+        (d.querySelector(':scope > .drawer-toggle') || d.querySelector(':scope > .drawer-icon'))?.click();
+        later(syncDclose, 400);
+    });
+
+    // ================================================================
+    // 手机：往下翻前文时浮动顶栏藏起来，往上翻露出来；键盘高度（iOS 上视口不变矮，用 visualViewport 补）
+    // ================================================================
+    // 只管手指 / 滚轮翻的（酒馆自己滚到底、生成时往下滚不算）
+    let lastTop = 0, userAt = 0;
+    const touched = () => { userAt = Date.now(); };
+    listen(chatEl, 'touchmove', touched, { passive: true });
+    listen(chatEl, 'wheel', touched, { passive: true });
+    listen(chatEl, 'scroll', () => {
+        if (!isMobile()) return;
+        if (Date.now() - userAt > 600) { lastTop = chatEl.scrollTop; return; }
+        const y = chatEl.scrollTop;
+        const d = y - lastTop;
+        if (Math.abs(d) < 8) return;
+        mbar.classList.toggle('dk-hide', d > 0 && y > 40);
+        lastTop = y;
+    }, { passive: true });
+    const vv = window.visualViewport;
+    const onVV = () => {
+        if (!vv) return;
+        const kb = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+        if (kb > 60) sheld.style.setProperty('--dk-kb', `${kb}px`); else sheld.style.removeProperty('--dk-kb');
+    };
+    if (vv) { listen(vv, 'resize', onVV); listen(vv, 'scroll', onVV); }
+    offs.push(() => sheld.style.removeProperty('--dk-kb'));
 
     // ================================================================
     // 专注模式
@@ -703,7 +1021,6 @@ export default function desk(api = {}) {
     function setFocus(on) {
         root.classList.toggle('dk-focus', on);
         byId('dk_btn_focus').classList.toggle('dk-on', on);
-        byId('dk_mfocus').classList.toggle('dk-on', on);
         byId('dk_fexit').textContent = isMobile() ? '退出专注' : 'Esc 退出专注';
         paintCount();
         if (on) {
@@ -715,20 +1032,71 @@ export default function desk(api = {}) {
     }
     listen(byId('dk_btn_focus'), 'click', () => setFocus(!root.classList.contains('dk-focus')));
     listen(byId('dk_fexit'), 'click', () => setFocus(false));
-    listen(byId('dk_mfocus'), 'click', () => setFocus(!root.classList.contains('dk-focus')));
-    listen(byId('dk_mfp'), 'click', () => setFp(!fp));
+
+
+    // ================================================================
+    // 放大编辑：小框右上角的 .dk-max（data-for = 框的 id；或 data-maxsel = 选择器，设定栏用），
+    // 弹酒馆自己的大窗（callGenericPopup，和酒馆的「放大编辑」同一个样子），改动实时写回原框并发原生 input 事件，
+    // 原框照自己的规矩保存（作者注 → 酒馆的作者注；便签 → 聊天元数据；设定条目 → desk-lore 的防抖保存；稿纸 → 草稿）
+    // ================================================================
+    async function maximize(btn) {
+        const find = () => btn.dataset.for ? byId(btn.dataset.for) : document.querySelector(btn.dataset.maxsel);
+        const src = find();
+        const c = ctx();
+        if (!src || !c.callGenericPopup) return;
+        const wrap = document.createElement('div');
+        wrap.className = 'height100p wide100p flex-container flexFlowColumn justifyCenter alignitemscenter';
+        const big = document.createElement('textarea');
+        big.className = 'height100p wide100p maximized_textarea dk-bigedit';
+        big.dataset.for = btn.dataset.for || 'dk_lore_content';
+        if (src.matches('#send_textarea')) big.classList.add('dk-big-sheet');
+        big.value = src.value;
+        big.placeholder = src.placeholder || '';
+        big.addEventListener('input', () => {
+            const t = find();   // 原框可能被重画过：每次重新找
+            if (!t || t.value === big.value) return;
+            t.value = big.value;
+            t.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        wrap.append(big);
+        const pos = src.selectionStart ?? big.value.length;
+        setTimeout(() => { big.focus(); big.setSelectionRange(pos, pos); }, 60);
+        await c.callGenericPopup(wrap, c.POPUP_TYPE?.TEXT ?? 1, '', { wide: true, large: true });
+        const t = find();
+        if (t && !dead && t === document.getElementById('send_textarea')) { t.focus(); }
+    }
+    listen(document, 'click', e => {
+        const btn = e.target.closest?.('.dk-max');
+        if (!btn) return;
+        e.preventDefault();
+        e.stopPropagation();
+        maximize(btn);
+    }, true);
 
     // ================================================================
     // Ctrl+K 搜索
     // ================================================================
     const sbox = mk('div', { id: 'dk_search', hidden: true }, `
         <div class="dk-spanel" role="dialog" aria-label="搜索">
-            <div class="dk-sinput">${ICON.search}<input id="dk_sq" type="search" autocomplete="off" placeholder="搜楼层正文、设定、便签……"><span class="dk-cap">Esc 关</span></div>
+            <div class="dk-grip dk-m" aria-hidden="true"></div>
+            <div class="dk-sinput">${ICON.search}<input id="dk_sq" type="search" autocomplete="off" placeholder="搜楼层正文、设定、便签……"><span class="dk-cap dk-pc">Esc 关</span><button type="button" class="dk-ib dk-sm dk-m" id="dk_sclose" title="收起" aria-label="收起">${ICON.close}</button></div>
+            <div class="dk-sopts"><button type="button" class="dk-chip dk-on" data-scope="mes">楼层</button><button type="button" class="dk-chip dk-on" data-scope="lore">设定</button><button type="button" class="dk-chip dk-on" data-scope="notes">便签和作者注</button><span class="dk-sdiv"></span><button type="button" class="dk-chip" data-cs="1">区分大小写</button></div>
+            <div class="dk-cap dk-shint">空格隔开几个词 = 要同时都有</div>
             <div class="dk-sres" id="dk_sres"></div>
         </div>`);
     document.body.append(sbox);
     const sq = byId('dk_sq'), sres = byId('dk_sres');
     let sItems = [], sOn = 0, sSeq = 0;
+    const sScope = new Set(['mes', 'lore', 'notes']);
+    let sCase = false;
+    listen(sbox.querySelector('.dk-sopts'), 'click', e => {
+        const b = e.target.closest('.dk-chip');
+        if (!b) return;
+        if (b.dataset.scope) { const k = b.dataset.scope; if (sScope.has(k)) sScope.delete(k); else sScope.add(k); b.classList.toggle('dk-on', sScope.has(k)); }
+        else { sCase = !sCase; b.classList.toggle('dk-on', sCase); }
+        runSearch();
+        sq.focus();
+    });
     function openSearch() {
         if (isMobile()) { setPanel(binder, false); setPanel(inspector, false); }
         sbox.hidden = false;
@@ -738,7 +1106,8 @@ export default function desk(api = {}) {
     }
     const closeSearch = () => { sbox.hidden = true; };
     const snippet = (text, q) => {
-        const lo = text.toLowerCase(), at = lo.indexOf(q.toLowerCase());
+        q = q.split(/\s+/)[0];
+        const lo = sCase ? text : text.toLowerCase(), at = lo.indexOf(sCase ? q : q.toLowerCase());
         if (at < 0) return esc(text.slice(0, 60));
         const s = Math.max(0, at - 18);
         return (s ? '…' : '') + esc(text.slice(s, at)) + '<mark>' + esc(text.slice(at, at + q.length)) + '</mark>' + esc(text.slice(at + q.length, at + q.length + 40));
@@ -763,28 +1132,32 @@ export default function desk(api = {}) {
         const seq = ++sSeq;
         sItems = []; sOn = 0;
         if (!q) { paintResults(); return; }
-        const ql = q.toLowerCase();
+        // 几个词（空格隔开）都要有
+        const words = (sCase ? q : q.toLowerCase()).split(/\s+/).filter(Boolean);
+        const hit = t => { const x = sCase ? t : t.toLowerCase(); return words.every(w => x.includes(w)); };
         const c = chat();
         let hits = 0;
-        for (let i = c.length - 1; i >= 0 && hits < 60; i--) {
+        for (let i = c.length - 1; i >= 0 && hits < 60 && sScope.has('mes'); i--) {
             const t = plain(c[i].mes);
-            if (!t.toLowerCase().includes(ql)) continue;
+            if (!hit(t)) continue;
             hits++;
             sItems.push({ group: '楼层', title: `${i + 1} · ${c[i].is_user ? '我' : 'AI'}`, subHtml: snippet(t.replace(/\s+/g, ' '), q), sub: '1', run: () => jumpTo(i) });
         }
         const md = ctx().chatMetadata || {};
-        if (String(md.desk_notes || '').toLowerCase().includes(ql)) {
+        if (sScope.has('notes') && hit(String(md.desk_notes || ''))) {
             sItems.push({ group: '笔记', title: '便签', subHtml: snippet(String(md.desk_notes).replace(/\s+/g, ' '), q), sub: '1', run: () => openNote('dk_pad', q) });
         }
         const an = String($('#extension_floating_prompt').val() || '');
-        if (an.toLowerCase().includes(ql)) {
+        if (sScope.has('notes') && hit(an)) {
             sItems.push({ group: '笔记', title: '作者注', subHtml: snippet(an.replace(/\s+/g, ' '), q), sub: '1', run: () => openNote('dk_an', q) });
         }
         paintResults();
         // 设定条目：desk-lore.js 给，异步；回来时搜的字变了就丢掉
-        if (lore?.search) {
+        if (lore?.search && sScope.has('lore')) {
             Promise.resolve().then(() => lore.search(q)).then(list => {
                 if (dead || seq !== sSeq || !Array.isArray(list) || !list.length) return;
+                // 设定栏自己的搜索不分大小写：要区分时这里再筛一遍（只看标题和小字）
+                if (sCase) list = list.filter(x => words.every(w => `${x.title ?? ''} ${x.sub ?? ''}`.includes(w)));
                 const add = list.slice(0, 30).map(x => ({ group: '设定', title: String(x.title ?? ''), sub: String(x.sub ?? ''), run: () => { openInspector('lore'); try { x.open?.(); } catch (e) { console.warn('[写字台] 打开设定条目失败', e); } } }));
                 // 设定放在楼层前面（通常更想找设定）
                 const keep = sItems[sOn];
@@ -810,6 +1183,7 @@ export default function desk(api = {}) {
         it.run();
     }
     listen(sq, 'input', runSearch);
+    listen(byId('dk_sclose'), 'click', () => closeSearch());
     listen(sq, 'keydown', e => {
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
             e.preventDefault();
@@ -833,6 +1207,7 @@ export default function desk(api = {}) {
         if (e.key === 'Escape') {
             if (!sbox.hidden) { e.preventDefault(); e.stopPropagation(); closeSearch(); return; }
             if (!reader.hidden) { e.preventDefault(); e.stopPropagation(); closeReader(); return; }
+            if (!tools.hidden) { e.preventDefault(); e.stopPropagation(); closeTools(); return; }
             if (isMobile() && (isOpen(binder) || isOpen(inspector))) { setPanel(binder, false); setPanel(inspector, false); return; }
             if (root.classList.contains('dk-focus') && !document.querySelector('dialog[open], .drawer-content.openDrawer')) { e.preventDefault(); setFocus(false); }
         }
@@ -904,13 +1279,14 @@ export default function desk(api = {}) {
     const T = c0.eventTypes || {};
     const onEv = (e, f) => { if (e && c0.eventSource) { c0.eventSource.on(e, f); offs.push(() => c0.eventSource.removeListener?.(e, f)); } };
     function onChat() {
-        rowSig = []; counts = []; curId = null; seen.clear();
+        rowSig = []; counts = []; curId = null; seen.clear(); chapSig = '';
         renderBinder(true);
         later(() => { tagAll(); renderBinder(); const last = chat().length - 1; if (last >= 0) markCur(last); scrollCurIntoView(true); }, 50);
         loadDraft();
         later(loadNotes, 80);
     }
     onEv(T.CHAT_CHANGED, onChat);
+    onEv(T.CHAT_CHANGED, () => { try { write?.onChatChanged?.(); } catch { /* 忽略 */ } });
     // 发出去的字数记进今天
     onEv(T.MESSAGE_SENT, i => {
         const m = chat()[Number(i)];
@@ -939,6 +1315,7 @@ export default function desk(api = {}) {
     // 开始
     // ================================================================
     layoutMode();
+    paintEnter();
     setTab(tab);
     setTw(tw);
     setFp(fp);

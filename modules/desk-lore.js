@@ -584,7 +584,7 @@ export function mountLore({ root, st, isMobile, toast } = {}) {
                 <button type="button" class="dk-lr-link" data-act="close">收起</button>
             </div>
             <div class="dk-lr-field"><div class="dk-lr-fname">关键词<span class="dk-lr-tip-in">写到这些字时带上这条</span></div>${tagsHtml('key', e.key)}</div>
-            <div class="dk-lr-field"><div class="dk-lr-fname">内容<span class="dk-lr-tip-in dk-lr-meta"></span></div><textarea class="dk-lr-content" data-f="content" rows="4" aria-label="内容">${esc(e.content || '')}</textarea></div>
+            <div class="dk-lr-field"><div class="dk-lr-fname">内容<span class="dk-lr-tip-in dk-lr-meta"></span><button type="button" class="dk-max fa-solid fa-maximize" data-maxsel=".dk-lr-ed[data-uid=&quot;${esc(String(e.uid))}&quot;] .dk-lr-content" title="放大编辑" aria-label="放大编辑"></button></div><textarea class="dk-lr-content" data-f="content" rows="4" aria-label="内容">${esc(e.content || '')}</textarea></div>
             <div class="dk-lr-field dk-lr-when"><div class="dk-lr-fname">什么时候用</div>
                 <div class="dk-lr-seg" role="radiogroup" aria-label="什么时候用">${TRIG.map(([k, l]) => `<button type="button" role="radio" data-act="trig" data-v="${k}" aria-checked="${t === k}" class="${t === k ? 'is-on' : ''}">${l}</button>`).join('')}</div>
                 <div class="dk-lr-tip dk-lr-trigtip">${esc(t === 'vector' ? '现在是「向量」触发（酒馆的高级设置），点上面三个之一会改掉它' : TRIG.find((x) => x[0] === t)[2])}</div>
