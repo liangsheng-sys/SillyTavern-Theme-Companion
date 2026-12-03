@@ -32,6 +32,7 @@ const DEFAULTS = {
     autoUpdateExt: false,
     tryDrafts: false,        // 试用施工中的主题（默认不装、不列出）
     widgets: {},             // 小部件 id → { on: 启用没有, opts: { 选项 → 值 } }
+    folds: {},               // 面板里折叠分组的开合：分组 id → true 展开 / false 收起（没有 = 用默认）
 };
 const root = document.documentElement;
 
@@ -353,6 +354,16 @@ async function installFamily(fam, list = familyState(fam).missing) {
     syncThemes();
 }
 
+// 把这个系列的几个主题存进酒馆（覆盖），记下版本；返回成功、失败各几个
+async function saveFamily(fam, list) {
+    let ok = 0, fail = 0;
+    for (const t of list) {
+        if (await saveTheme(t)) { settings().themes[t.name] = fam.version; ok++; } else fail++;
+    }
+    save();
+    return { ok, fail };
+}
+
 async function updateFamily(fam, ask = true) {
     const { callGenericPopup, POPUP_TYPE } = ctx();
     const list = familyState(fam).stale;
@@ -361,15 +372,27 @@ async function updateFamily(fam, ask = true) {
         const msg = `把「${fam.family}」更新到 ${fam.version}？<br><small>会覆盖你在「UI 主题」里对这个主题的颜色和「自订 CSS」做过的修改（在本扩展「主题设置」里的选择不受影响）。想保留的话，先在「UI 主题」里另存一份。</small>`;
         if (!await callGenericPopup(msg, POPUP_TYPE.CONFIRM)) return;
     }
-    let ok = 0;
-    for (const t of list) if (await saveTheme(t)) { settings().themes[t.name] = fam.version; ok++; }
-    save();
+    const { ok } = await saveFamily(fam, list);
     if (!ok) { toastr.error('保存失败，请检查酒馆是否在运行', '主题伴侣'); return; }
     if (ask) {
         toastr.success('页面马上刷新', `「${fam.family}」已更新`);
-        setTimeout(() => location.reload(), 1800);   // 等设置保存完
+        reloadSoon();
     }
     syncThemes();
+}
+
+// 刷新页面前先把设置存下去（版本记录等）：saveSettingsDebounced 要等一会儿，页面上别处一直在调它的话会一直往后推，
+// 直接刷新会把刚记的丢掉。叫酒馆马上存一次；至少等 1.8 秒，让上面的提示看得见
+async function reloadSoon() {
+    const wait = new Promise(r => setTimeout(r, 1800));
+    try {
+        const { saveSettings } = await import(new URL('../../../../script.js', HERE).href);
+        await saveSettings?.();
+    } catch (e) {
+        console.warn('[主题伴侣] 刷新前保存设置失败', e);
+    }
+    await wait;
+    location.reload();
 }
 
 async function useTheme(name) {
@@ -513,6 +536,8 @@ function openThemeList() {
     const drawer = document.querySelector('#extensions-settings-button .drawer-toggle');
     const content = document.getElementById('rm_extensions_block');
     if (drawer && content && !content.classList.contains('openDrawer')) drawer.click();
+    // 「还没装的」那一组收着的话打开（点提醒就是来挑新主题的）
+    if (!foldOpen('themes:other', true)) { setFold('themes:other', true); syncThemes(); }
     setTimeout(() => {
         const box = document.getElementById('daynight_settings');
         const inner = box?.querySelector('.inline-drawer-content');
@@ -586,20 +611,25 @@ async function retireThemes() {
     return { merged, renamed };
 }
 
-const picked = new Set();   // 列表里勾了要装的系列名
+const picked = new Set();       // 列表里勾了要装的系列名
+const pickedMine = new Set();   // 「已安装」里勾了要一起更新 / 删除的系列名
 
 function themeRow(fam, st) {
     const row = document.createElement('div');
     row.className = 'dn-theme';
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.className = 'dn-pick';
     if (!st.installed.length) {
-        const box = document.createElement('input');
-        box.type = 'checkbox';
-        box.className = 'dn-pick';
         box.title = '勾上，一起装';
         box.checked = picked.has(fam.family);
         box.onchange = () => { box.checked ? picked.add(fam.family) : picked.delete(fam.family); syncPickBar(); };
-        row.append(box);
+    } else {
+        box.title = '勾上，一起更新或删除';
+        box.checked = pickedMine.has(fam.family);
+        box.onchange = () => { box.checked ? pickedMine.add(fam.family) : pickedMine.delete(fam.family); syncMineBar(); };
     }
+    row.append(box);
     if (fam.thumb) {
         const img = document.createElement('img');
         img.className = 'dn-thumb';
@@ -641,22 +671,49 @@ function syncThemes() {
     if (!box) return;
     box.innerHTML = '';
     let staleCount = 0;
-    const mine = [], other = [];
+    const mine = [], other = [], mineNames = [];
     for (const fam of families) {
         if (hidden(fam)) continue;   // 施工中的不列出来
         const st = familyState(fam);
         if (st.stale.length) staleCount++;
+        if (st.installed.length) mineNames.push(fam.family);
         (st.installed.length ? mine : other).push(themeRow(fam, st));
     }
-    const sub = (text) => { const d = document.createElement('div'); d.className = 'dn-subhead'; d.textContent = text; box.append(d); };
-    if (mine.length) { sub('已安装'); box.append(...mine); }
-    if (other.length) {
-        sub(mine.length ? '还没装的' : '挑想装的主题');
-        box.append(...other);
+    // 一组：可折叠的小标题 + 内容（开合记在设置里）
+    const group = (id, title, rows) => {
+        const head = document.createElement('div');
+        head.className = 'dn-subhead';
+        head.textContent = title;
+        const body = document.createElement('div');
+        body.className = 'dn-group';
+        body.append(...rows);
+        box.append(head, body);
+        foldable(head, id, true, body);
+        return body;
+    };
+    if (mine.length) {
+        const body = group('themes:mine', `已安装（${mine.length} 套）`, mine);
+        for (const n of [...pickedMine]) if (!mineNames.includes(n)) pickedMine.delete(n);
         const bar = document.createElement('div');
-        bar.className = 'dn-pick-bar';
+        bar.className = 'dn-pick-bar dn-mine-bar';
+        bar.innerHTML = '<div class="menu_button dn-mine-all"></div><div class="menu_button dn-mine-update"></div><div class="menu_button dn-mine-delete"></div>';
+        body.append(bar);
+        bar.querySelector('.dn-mine-all').onclick = () => {
+            const all = mineNames.every(n => pickedMine.has(n));
+            for (const n of mineNames) all ? pickedMine.delete(n) : pickedMine.add(n);
+            syncThemes();
+        };
+        const chosen = () => families.filter(f => pickedMine.has(f.family) && !hidden(f) && familyState(f).installed.length);
+        bar.querySelector('.dn-mine-update').onclick = () => { const f = chosen(); if (f.length) updateMany(f); };
+        bar.querySelector('.dn-mine-delete').onclick = () => { const f = chosen(); if (f.length) deleteMany(f); };
+        syncMineBar(mineNames);
+    }
+    if (other.length) {
+        const body = group('themes:other', mine.length ? `还没装的（${other.length} 套）` : '挑想装的主题', other);
+        const bar = document.createElement('div');
+        bar.className = 'dn-pick-bar dn-other-bar';
         bar.innerHTML = '<div class="menu_button dn-pick-all"></div><div class="menu_button dn-pick-go"></div>';
-        box.append(bar);
+        body.append(bar);
         const names = families.filter(f => !hidden(f) && !familyState(f).installed.length).map(f => f.family);
         for (const n of [...picked]) if (!names.includes(n)) picked.delete(n);
         bar.querySelector('.dn-pick-all').onclick = () => {
@@ -678,13 +735,120 @@ function syncThemes() {
 }
 
 function syncPickBar(names) {
-    const bar = document.querySelector('#dn_themes .dn-pick-bar');
+    const bar = document.querySelector('#dn_themes .dn-other-bar');
     if (!bar) return;
     names ||= families.filter(f => !hidden(f) && !familyState(f).installed.length).map(f => f.family);
     bar.querySelector('.dn-pick-all').textContent = names.length && names.every(n => picked.has(n)) ? '全不选' : '全选';
     const go = bar.querySelector('.dn-pick-go');
     go.textContent = picked.size ? `安装勾选的 ${picked.size} 套` : '安装勾选的';
     go.classList.toggle('disabled', !picked.size);
+}
+
+// 「已安装」下面那一条：全选；勾了至少一套才出现「更新」「删除」
+function syncMineBar(names) {
+    const bar = document.querySelector('#dn_themes .dn-mine-bar');
+    if (!bar) return;
+    names ||= families.filter(f => !hidden(f) && familyState(f).installed.length).map(f => f.family);
+    const n = names.filter(x => pickedMine.has(x)).length;
+    bar.querySelector('.dn-mine-all').textContent = names.length && n === names.length ? '全不选' : '全选';
+    const upd = bar.querySelector('.dn-mine-update'), del = bar.querySelector('.dn-mine-delete');
+    upd.textContent = `更新勾选的 ${n} 套`;
+    del.textContent = `删除勾选的 ${n} 套`;
+    upd.style.display = del.style.display = n ? '' : 'none';
+}
+
+const famList = fams => fams.map(f => `「${f.family}」`).join('');
+
+// 批量操作的进度：一条不自动消失的提示，文字随进度改，做完关掉
+function progressToast(text) {
+    const t = toastr.info(text, '主题伴侣', { timeOut: 0, extendedTimeOut: 0, tapToDismiss: false });
+    return {
+        set: s => t?.find?.('.toast-message').text(s),
+        close: () => t && toastr.clear(t),
+    };
+}
+
+// 「已安装」里勾选的一起更新：照单个更新的做法（覆盖成附带的新版），一套失败不影响别的
+async function updateMany(fams) {
+    const list = fams.filter(f => familyState(f).stale.length);
+    const fresh = fams.filter(f => !list.includes(f));
+    if (!list.length) { toastr.info(`${famList(fresh)}已经是最新版本，不用更新。`, '主题伴侣'); return; }
+    const { callGenericPopup, POPUP_TYPE } = ctx();
+    const msg = `更新 ${famList(list)}？`
+        + (fresh.length ? `<br><small>${famList(fresh)}已经是最新版本，跳过。</small>` : '')
+        + '<br><small>会覆盖你在「UI 主题」里对这些主题的颜色和「自订 CSS」做过的修改（在本扩展「主题设置」里的选择不受影响）。想保留的话，先在「UI 主题」里另存一份。</small>';
+    if (!await callGenericPopup(msg, POPUP_TYPE.CONFIRM, '', { okButton: '更新', cancelButton: '取消' })) return;
+    const prog = progressToast('');
+    const done = [], failed = [];
+    for (const [i, f] of list.entries()) {
+        prog.set(`正在更新「${f.family}」（${i + 1} / ${list.length}）`);
+        try {
+            const { fail } = await saveFamily(f, familyState(f).stale);
+            (fail ? failed : done).push(f);
+        } catch (e) {
+            console.warn('[主题伴侣] 更新失败', f.family, e);
+            failed.push(f);
+        }
+    }
+    prog.close();
+    for (const f of done) pickedMine.delete(f.family);   // 没成功的留着勾，方便再试
+    syncThemes();
+    if (!failed.length) {
+        toastr.success('页面马上刷新', `已更新${famList(done)}`);
+        reloadSoon();
+        return;
+    }
+    toastr.error(`${famList(failed)}没更新成功，请检查酒馆是否在运行，再试一次。`, '主题伴侣', { timeOut: 0, extendedTimeOut: 0, closeButton: true });
+    if (done.length) refreshToast(`已更新${famList(done)}`);
+}
+
+// 从酒馆里删掉一个主题（和酒馆「UI 主题」旁边的删除按钮同一个接口）；本来就不在了也算删掉
+async function deleteTheme(name) {
+    try {
+        const r = await fetch('/api/themes/delete', { method: 'POST', headers: ctx().getRequestHeaders(), body: JSON.stringify({ name }) });
+        if (!r.ok && r.status !== 404) return false;
+    } catch (e) {
+        console.warn('[主题伴侣] 删除主题失败', name, e);
+        return false;
+    }
+    $('#themes option').filter((_, o) => o.value === name).remove();
+    serverNames?.delete(name);
+    savedNow.delete(name);
+    return true;
+}
+
+// 「已安装」里勾选的一起删：正在用的那套不删（删了酒馆会随手换成列表里第一个主题），跳过并说明。
+// 装过的记录留着：「自动安装新主题」不会再把它装回来，想要可以在「还没装的」里重新装
+async function deleteMany(fams) {
+    const using = fams.filter(f => familyState(f).using);
+    const list = fams.filter(f => !using.includes(f));
+    const usingNote = `${famList(using)}正在使用，不能删。要删的话，先在「用户设置 → UI 主题」换成别的主题。`;
+    if (!list.length) { toastr.warning(usingNote, '主题伴侣', { timeOut: 10000 }); return; }
+    const files = list.reduce((n, f) => n + familyState(f).installed.length, 0);
+    const { callGenericPopup, POPUP_TYPE } = ctx();
+    const msg = `从酒馆里删掉 ${famList(list)}？`
+        + (files > list.length ? `<br><small>连同它们的${[...new Set(list.map(f => f.variantLabel || '变体'))].join('、')}，一共 ${files} 个主题。</small>` : '')
+        + '<br><small>你在「UI 主题」里对它们改过的颜色、CSS 会一起删掉；在本扩展「主题设置」里的选择会留着。删了以后想用，在下面「还没装的」里重新装。</small>'
+        + (using.length ? `<br><small>${famList(using)}正在使用，这次不删。</small>` : '');
+    if (!await callGenericPopup(msg, POPUP_TYPE.CONFIRM, '', { okButton: '删除', cancelButton: '取消' })) return;
+    const prog = progressToast('');
+    const done = [], failed = [];
+    for (const [i, f] of list.entries()) {
+        prog.set(`正在删除「${f.family}」（${i + 1} / ${list.length}）`);
+        const st = familyState(f);
+        if (st.using) { using.push(f); continue; }   // 确认的工夫里换成了这套
+        let bad = 0;
+        for (const t of st.installed) if (!await deleteTheme(t.name)) bad++;
+        (bad ? failed : done).push(f);
+    }
+    prog.close();
+    savedThemes = null;   // 后台的主题列表变了，下次重新读
+    for (const f of done) pickedMine.delete(f.family);
+    syncThemes();
+    renderAllOptions();
+    if (done.length) toastr.success(`已删除${famList(done)}`, '主题伴侣');
+    if (failed.length) toastr.error(`${famList(failed)}没删成功（可能删了一部分），请检查酒馆是否在运行，再试一次。`, '主题伴侣', { timeOut: 0, extendedTimeOut: 0, closeButton: true });
+    if (using.length) toastr.info(`${famList(using)}正在使用，没有删。`, '主题伴侣', { timeOut: 8000 });
 }
 
 async function updateAll() {
@@ -694,7 +858,7 @@ async function updateAll() {
     if (!await callGenericPopup(msg, POPUP_TYPE.CONFIRM)) return;
     for (const f of list) await updateFamily(f, false);
     toastr.success('页面马上刷新', '已全部更新');
-    setTimeout(() => location.reload(), 1800);
+    reloadSoon();
 }
 
 // ================================================================
@@ -1213,7 +1377,39 @@ function field(label, note) {
     return row;
 }
 
-const openFolds = new Set();   // 展开着的折叠分组（系列名 + 标题）：面板常常整个重画，记住别一画就收回去
+// 折叠分组的开合记在扩展设置里（settings().folds），刷新、换设备都还是上次的样子；面板常常整个重画，也靠它不一画就收回去
+const foldOpen = (id, def) => settings().folds[id] ?? def;
+function setFold(id, open) {
+    if (settings().folds[id] === open) return;
+    settings().folds[id] = open;
+    save();
+}
+
+// 把 head 做成可点的折叠标题（前面小三角，后面「展开 / 收起」），收起时藏掉 body（一个或几个元素）
+function foldable(head, id, def, body) {
+    const els = [].concat(body);
+    head.classList.add('dn-foldhead');
+    head.setAttribute('role', 'button');
+    head.tabIndex = 0;
+    const show = open => {
+        head.setAttribute('aria-expanded', String(open));
+        for (const el of els) el.hidden = !open;
+    };
+    const flip = () => {
+        const open = head.getAttribute('aria-expanded') !== 'true';
+        setFold(id, open);
+        show(open);
+    };
+    show(foldOpen(id, def));
+    head.addEventListener('click', e => { if (!e.target.closest('input, a, .menu_button')) flip(); });
+    head.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); } });
+}
+
+// 主题设置、小部件选项里的 <details> 分组：开合也记在设置里（默认收起）
+function rememberDetails(d, id) {
+    d.open = foldOpen(id, false);
+    d.ontoggle = () => setFold(id, d.open);
+}
 
 function renderOptions(box) {
     if (!box) return;
@@ -1250,8 +1446,7 @@ function renderOptions(box) {
                 d.className = 'dn-fold';
                 const id = `${fam.family}
 ${o.label}`;
-                d.open = openFolds.has(id);
-                d.ontoggle = () => { d.open ? openFolds.add(id) : openFolds.delete(id); };
+                rememberDetails(d, `opt:${id}`);
                 const sum = document.createElement('summary');
                 sum.className = 'dn-subhead';
                 sum.textContent = o.label;
@@ -1352,8 +1547,13 @@ function renderWidgets(box = document.getElementById('dn_widgets')) {
         const s = widgetSaved(def.id);
         const yields = widgetYields(def);
         const off = widgetOff(def);
+        // 一行：勾选框 + 名字 + 来源小字 + 「说明」开合；下面是可以收起来的说明和选项
+        const item = document.createElement('div');
+        item.className = 'dn-widget';
+        const head = document.createElement('div');
+        head.className = 'dn-widget-head';
         const row = document.createElement('label');
-        row.className = 'dn-row dn-check dn-widget';
+        row.className = 'dn-widget-name';
         const cb = document.createElement('input');
         cb.type = 'checkbox';
         cb.checked = !!s.on;
@@ -1361,17 +1561,28 @@ function renderWidgets(box = document.getElementById('dn_widgets')) {
         const name = document.createElement('span');
         name.textContent = def.label;
         row.append(cb, name);
+        head.append(row);
         if (def.from || off !== null) {
             const tag = document.createElement('span');
             tag.className = 'dn-widget-from' + (yields || off !== null ? ' is-own' : '');
             tag.textContent = yields ? '当前主题自带' : off !== null ? '当前主题不支持' : `来自「${def.from}」`;
-            row.append(tag);
+            head.append(tag);
         }
+        const more = document.createElement('span');
+        more.className = 'dn-foldbtn';
+        more.textContent = '说明';
+        more.title = '展开 / 收起这一项的说明和选项';
+        head.append(more);
+        const body = document.createElement('div');
+        body.className = 'dn-widget-body';
         const note = document.createElement('small');
+        note.className = 'dn-note';
         const famName = currentFamily()?.family;
         note.textContent = off !== null && !yields ? `${def.note}　「${famName}」不支持${off ? `（${off}）` : ''}，这里勾了也不会载入，换别的主题时才出来。` : yields ? `${def.note}　现在用的就是「${def.from}」，它自带这个功能${def.ownNote ? `（${def.ownNote}）` : ''}，这里先让位，换别的主题时才出来。` : def.note;
-        row.append(note);
-        box.append(row);
+        body.append(note);
+        item.append(head, body);
+        box.append(item);
+        foldable(more, `widget-intro:${def.id}`, true, body);
         // 自己的选项（hidden 的不列）+ 共用的那套主题里列在 shareKeys 的选项，收进一个默认收起的分组
         const fam = widgetFamily(def);
         const opts = [
@@ -1381,9 +1592,7 @@ function renderWidgets(box = document.getElementById('dn_widgets')) {
         if (!opts.length) continue;
         const d = document.createElement('details');
         d.className = 'dn-fold dn-widget-opts';
-        const id = `widget:${def.id}`;
-        d.open = openFolds.has(id);
-        d.ontoggle = () => { d.open ? openFolds.add(id) : openFolds.delete(id); };
+        rememberDetails(d, `widget:${def.id}`);
         const sum = document.createElement('summary');
         sum.className = 'dn-subhead';
         sum.textContent = `${def.label}的选项`;
@@ -1398,7 +1607,7 @@ function renderWidgets(box = document.getElementById('dn_widgets')) {
             const r = optionRow(o, widgetGet(def, optKey(o)), v => widgetSet(def, optKey(o), v));
             if (r) d.append(r);
         }
-        box.append(d);
+        body.append(d);
     }
 }
 
@@ -1650,6 +1859,7 @@ function mountUi() {
         if (was !== 'manual' && settings().mode === 'manual') toastr.info(`已从「${was === 'auto' ? '按时间自动' : '跟随系统'}」改为手动，可在扩展设置里改回。`, '昼夜开关');
     });
     $('#dn_menu_options').on('click', () => openOptionsPopup());
+    foldable(document.getElementById('dn_widgets_head'), 'widgets', true, document.getElementById('dn_widgets'));
     syncExt();
 }
 

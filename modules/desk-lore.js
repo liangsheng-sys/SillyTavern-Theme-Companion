@@ -785,9 +785,9 @@ export function mountLore({ root, st, isMobile, toast } = {}) {
         } catch (err) { note(`撤销没成：${err.message || err}`, { error: true }); }
     }
     function openInST(book = S.book) {
-        if (!book) return;
         try {
-            if (WI.openWorldInfoEditor) WI.openWorldInfoEditor(book);
+            if (!book) document.getElementById('WIDrawerIcon')?.click();   // 没选书也打开酒馆的世界书面板
+            else if (WI.openWorldInfoEditor) WI.openWorldInfoEditor(book);
             else document.getElementById('WIDrawerIcon')?.click();
         } catch (e) { note('没打开酒馆的世界书面板', { error: true }); }
     }

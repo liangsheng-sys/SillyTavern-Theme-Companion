@@ -3015,7 +3015,7 @@
     },
     {
         "family": "写字台",
-        "version": "0.2.0",
+        "version": "0.3.0",
         "variantLabel": "变体",
         "options": [
             {
@@ -3148,6 +3148,9 @@
         ],
         "draft": true,
         "blurb": "写作软件式的工作台：左边目录，中间前文和稿纸，右边设定集和笔记。给自己打很多字、边写边改世界书的人",
+        "widgetsOff": {
+            "floors": "写字台左边已经有目录"
+        },
         "module": "modules/desk.js"
     }
 ]

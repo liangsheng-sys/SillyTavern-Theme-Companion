@@ -138,21 +138,29 @@ export default function desk(api = {}) {
     // 左栏：目录
     // ================================================================
     const binder = mk('aside', { id: 'dk_binder', className: 'dk-panel' }, `
-        <div class="dk-phead"><span class="dk-ph">目录</span><span class="dk-cap" id="dk_bcount"></span><span class="dk-sp"></span>
+        <div class="dk-phead"><div class="dk-seg" role="tablist"><button type="button" class="dk-segb" data-seg="toc" role="tab">目录</button><button type="button" class="dk-segb" data-seg="recent" role="tab">最近</button><button type="button" class="dk-segb" data-seg="preset" role="tab">预设</button></div>
+            <span class="dk-cap" id="dk_bcount"></span><span class="dk-sp"></span>
             <button type="button" class="dk-ib dk-sm" id="dk_bsearch" title="搜索（Ctrl+K）" aria-label="搜索">${ICON.search}</button>
             <button type="button" class="dk-ib dk-sm dk-m" id="dk_bclose" title="收起" aria-label="收起">${ICON.close}</button></div>
         <div class="dk-blist" id="dk_blist" role="list"></div>
+        <div class="dk-recent" id="dk_recent" hidden>
+            <div class="dk-rlinks"><button type="button" class="dk-link" id="dk_allchats">全部聊天…</button><button type="button" class="dk-link" id="dk_charlist">角色列表</button></div>
+            <div class="dk-rlist" id="dk_rlist" role="list"></div>
+        </div>
+        <div class="dk-pane dk-bpane" id="dk_preset" hidden></div>
         <div class="dk-bfoot"><div class="dk-row2"><span class="dk-cap">今天写了</span><span id="dk_daytext"></span></div>
             <div class="dk-bar"><i id="dk_daybar"></i></div></div>`);
     const inspector = mk('aside', { id: 'dk_inspector', className: 'dk-panel' }, `
         <div class="dk-grip dk-m" aria-hidden="true"></div>
         <div class="dk-tabs" role="tablist">
             <button type="button" class="dk-tab" data-tab="lore" role="tab">设定</button>
+            <button type="button" class="dk-tab" data-tab="char" role="tab">角色</button>
             <button type="button" class="dk-tab" data-tab="notes" role="tab">笔记</button>
             <span class="dk-sp"></span>
             <button type="button" class="dk-ib dk-sm dk-m" id="dk_iclose" title="收起" aria-label="收起">${ICON.close}</button>
         </div>
         <div class="dk-pane" id="dk_lore" data-pane="lore"></div>
+        <div class="dk-pane" id="dk_char" data-pane="char" hidden></div>
         <div class="dk-pane" id="dk_notes" data-pane="notes">
             <section class="dk-nsec">
                 <div class="dk-nh"><span>作者注</span><span class="dk-badge dk-badge-ai">会发给 AI</span><span class="dk-sp"></span><button type="button" class="dk-max fa-solid fa-maximize" data-for="dk_an" title="放大编辑" aria-label="放大编辑"></button></div>
@@ -203,12 +211,20 @@ export default function desk(api = {}) {
     listen(byId('dk_bclose'), 'click', () => setPanel(binder, false));
     listen(byId('dk_iclose'), 'click', () => setPanel(inspector, false));
     listen(scrim, 'click', () => { setPanel(binder, false); setPanel(inspector, false); });
+    // 手机：设定 / 预设 / 角色页里的「在酒馆里完整打开」——先收起我们的抽屉，酒馆的抽屉关掉后就回到写作页
+    const toST = e => {
+        if (!isMobile()) return;
+        const b = e.target.closest?.('button, a, [role="button"], [data-act]');
+        if (b && /在酒馆里/.test(b.textContent || '')) { setPanel(binder, false); setPanel(inspector, false); }
+    };
+    listen(binder, 'click', toST, true);
+    listen(inspector, 'click', toST, true);
     listen(mq, 'change', layoutMode);
 
     // ---------- 检查器两页 ----------
     let tab = lsGet(LS.tab, 'lore');
     function setTab(t) {
-        tab = t === 'notes' ? 'notes' : 'lore';
+        tab = ['notes', 'char'].includes(t) ? t : 'lore';
         lsSet(LS.tab, tab);
         inspector.querySelectorAll('.dk-tab').forEach(b => { const on = b.dataset.tab === tab; b.classList.toggle('dk-on', on); b.setAttribute('aria-selected', on); });
         inspector.querySelectorAll('.dk-pane').forEach(p => { p.hidden = p.dataset.pane !== tab; });
@@ -466,6 +482,116 @@ export default function desk(api = {}) {
         if (row.dataset.draft) { ta.focus(); return; }
         jumpTo(Number(row.dataset.i));
     });
+
+    // ---------- 目录 / 最近 两页 ----------
+    const RECENT_MAX = 15;   // 和酒馆欢迎页一样（MAX_DISPLAYED）
+    // 酒馆自动起的聊天名：「2026-12-2 @23h 36m 42s 569ms」或「角色名 - 2026-…」
+    const AUTO_CHAT = /^(?:.* - )?\d{4}-\d{1,2}-\d{1,2} ?@\d{1,2}h ?\d{1,2}m ?\d{1,2}s(?: ?\d+ms)?$/;
+    let seg = 'toc';
+    let recentAt = 0, recentBusy = false;
+    function setSeg(v) {
+        seg = ['recent', 'preset'].includes(v) ? v : 'toc';
+        binder.querySelectorAll('.dk-segb').forEach(b => { const on = b.dataset.seg === seg; b.classList.toggle('dk-on', on); b.setAttribute('aria-selected', on); });
+        blist.hidden = seg !== 'toc';
+        byId('dk_recent').hidden = seg !== 'recent';
+        byId('dk_preset').hidden = seg !== 'preset';
+        binder.querySelector('.dk-bfoot').hidden = seg !== 'toc';
+        byId('dk_bcount').hidden = seg !== 'toc';
+        if (seg === 'recent') loadRecent();
+    }
+    binder.querySelectorAll('.dk-segb').forEach(b => listen(b, 'click', () => setSeg(b.dataset.seg)));
+    async function loadRecent(force = false) {
+        if (recentBusy || (!force && Date.now() - recentAt < 8000 && byId('dk_rlist').querySelector('.dk-rrow'))) return;
+        recentBusy = true;
+        const list = byId('dk_rlist');
+        if (!list.childElementCount) list.innerHTML = '<div class="dk-empty">正在读…</div>';
+        try {
+            const c = ctx();
+            const res = await fetch('/api/chats/recent', { method: 'POST', headers: c.getRequestHeaders(), body: JSON.stringify({ max: RECENT_MAX }) });
+            const data = res.ok ? await res.json() : [];
+            if (dead) return;
+            const mom = x => { try { return c.timestampToMoment(x); } catch { return null; } };
+            const rows = (Array.isArray(data) ? data : [])
+                .map(r => ({ r, ch: c.characters.find(x => x.avatar === r.avatar), g: (c.groups || []).find(x => x.id === r.group), m: mom(r.last_mes) }))
+                .filter(x => x.ch || x.g)
+                .sort((a, b) => (b.m?.valueOf?.() || 0) - (a.m?.valueOf?.() || 0))
+                .slice(0, RECENT_MAX);
+            const cur = chatId();
+            list.innerHTML = rows.length ? rows.map(({ r, ch, g, m }, k) => {
+                const name = ch?.name || g?.name || '';
+                const file = String(r.file_name || '').replace(/\.jsonl$/, '');
+                const ava = ch ? `<img class="dk-rava" src="${esc(c.getThumbnailUrl('avatar', ch.avatar))}" alt="" loading="lazy">` : `<span class="dk-rava dk-rava-g">${esc(name.slice(0, 1))}</span>`;
+                return `<div class="dk-rrow${file === cur ? ' dk-cur' : ''}" data-k="${k}" role="button" tabindex="0">${ava}<div class="dk-rrbody">`
+                    + `<span class="dk-rname">${esc(name)}${g ? '<span class="dk-rtag">群聊</span>' : ''}</span>`
+                    + (AUTO_CHAT.test(file) ? '' : `<span class="dk-rfile">${esc(file)}</span>`)
+                    + (plain(r.mes || '').trim() ? `<span class="dk-rmes">${esc(plain(r.mes || '').replace(/\s+/g, ' ').slice(0, 80))}</span>` : '')
+                    + `<span class="dk-rtime">${esc(m?.isValid?.() ? m.format('M-D HH:mm') : '')}</span></div></div>`;
+            }).join('') : '<div class="dk-empty">还没有聊过天。</div>';
+            recentRows = rows;
+            recentAt = Date.now();
+            // 酒馆刚关掉聊天时角色列表正在重读，一个都对不上：过一会儿再读一次
+            if (!rows.length && Array.isArray(data) && data.length) { recentAt = 0; later(() => { if (seg === 'recent') loadRecent(true); }, 1500); }
+        } catch (e) {
+            console.warn('[写字台] 最近聊天读不到', e);
+            if (!dead) list.innerHTML = '<div class="dk-empty">最近聊天读不到。可以点上面的「全部聊天…」。</div>';
+        } finally { recentBusy = false; }
+    }
+    let recentRows = [];
+    // 打开一个最近聊天（照酒馆欢迎页的 openRecentCharacterChat / openRecentGroupChat）
+    async function openRecent(k) {
+        const x = recentRows[k];
+        if (!x) return;
+        const c = ctx();
+        const file = String(x.r.file_name || '').replace(/\.jsonl$/, '');
+        try {
+            const mod = await stScript();
+            if (x.g) {
+                const gm = await import(new URL('scripts/group-chats.js', document.baseURI).href);
+                await gm.openGroupById(x.g.id);
+                mod?.setActiveGroup?.(x.g.id);
+                c.saveSettingsDebounced?.();
+                if (chatId() !== file) await gm.openGroupChat(x.g.id, file);
+            } else {
+                const i = c.characters.findIndex(ch => ch.avatar === x.ch.avatar);
+                if (i < 0) return;
+                await c.selectCharacterById(i);
+                mod?.setActiveCharacter?.(x.ch.avatar);
+                c.saveSettingsDebounced?.();
+                if (chatId() !== file) await c.openCharacterChat(file);
+            }
+            setSeg('toc');
+            if (isMobile()) setPanel(binder, false);
+        } catch (e) {
+            console.warn('[写字台] 打开最近聊天失败', e);
+            toast('这个聊天没打开，可以在「全部聊天…」里找', 'error');
+        }
+    }
+    listen(byId('dk_rlist'), 'click', e => { const b = e.target.closest('.dk-rrow'); if (b) openRecent(Number(b.dataset.k)); });
+    listen(byId('dk_rlist'), 'keydown', e => { const b = e.target.closest('.dk-rrow'); if (b && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openRecent(Number(b.dataset.k)); } });
+    listen(byId('dk_allchats'), 'click', () => { if (isMobile()) setPanel(binder, false); byId('option_select_chat')?.click(); });
+    listen(byId('dk_charlist'), 'click', () => {
+        if (isMobile()) setPanel(binder, false);
+        if (!document.querySelector('#right-nav-panel.openDrawer')) document.querySelector('#rightNavHolder > .drawer-toggle')?.click();
+        later(() => byId('rm_button_characters')?.click(), 120);
+    });
+    // 没打开聊天（酒馆的欢迎页）：目录栏显示「最近」，稿纸收起来
+    let lastOpenChat = null;
+    function syncNoChat() {
+        const id = chatId();
+        const none = !id;
+        sheld.classList.toggle('dk-nochat', none);
+        byId('dk_total').hidden = none;   // 欢迎页上没有「全文」可说
+        if (none) {
+            if (seg !== 'recent') setSeg('recent');
+            else later(() => loadRecent(true), 600);
+        } else {
+            // 打开了一个（新的）聊天：不管是酒馆启动时自动载入、从角色列表还是欢迎页打开的，都回到「目录」
+            if (id !== lastOpenChat && seg === 'recent') setSeg('toc');
+            recentAt = 0;   // 下次看「最近」时重读
+        }
+        lastOpenChat = id || null;
+    }
+    offs.push(() => sheld.classList.remove('dk-nochat'));
 
     // ---------- 当前看到的那一楼（IntersectionObserver：最上面一条压在前文上半截的） ----------
     const seen = new Set();
@@ -875,7 +1001,7 @@ export default function desk(api = {}) {
     const ST_NAMES = {
         'ai-config-button': 'AI 设置', 'sys-settings-button': '连接', 'advanced-formatting-button': '格式', 'WI-SP-button': '世界书',
         'user-settings-button': '用户设置', 'backgrounds-button': '背景', 'extensions-settings-button': '扩展',
-        'persona-management-button': '用户角色', rightNavHolder: '角色',
+        'persona-management-button': '用户角色', rightNavHolder: '角色列表',
     };
     let write = null;   // desk-write.js 给的 { tools, onBeforeSend, onChatChanged, cleanup }
     const toolIcon = cls => `<i class="dk-ticon ${esc(cls)}" aria-hidden="true"></i>`;
@@ -893,7 +1019,11 @@ export default function desk(api = {}) {
         return list;
     }
     function stTools() {
-        const out = [];
+        const out = [
+            { id: 'st_recent', label: '最近聊天', icon: 'fa-solid fa-clock-rotate-left', run: () => { setSeg('recent'); setPanel(binder, true); } },
+            { id: 'st_preset', label: '预设', icon: 'fa-solid fa-sliders', run: () => { setSeg('preset'); setPanel(binder, true); } },
+            { id: 'st_char', label: '角色', icon: 'fa-solid fa-id-card', run: () => openInspector('char') },
+        ];
         for (const d of holder.children) {
             if (!d.classList.contains('drawer') || d.id?.startsWith('dk_')) continue;
             const icon = d.querySelector('.drawer-icon');
@@ -1080,14 +1210,14 @@ export default function desk(api = {}) {
         <div class="dk-spanel" role="dialog" aria-label="搜索">
             <div class="dk-grip dk-m" aria-hidden="true"></div>
             <div class="dk-sinput">${ICON.search}<input id="dk_sq" type="search" autocomplete="off" placeholder="搜楼层正文、设定、便签……"><span class="dk-cap dk-pc">Esc 关</span><button type="button" class="dk-ib dk-sm dk-m" id="dk_sclose" title="收起" aria-label="收起">${ICON.close}</button></div>
-            <div class="dk-sopts"><button type="button" class="dk-chip dk-on" data-scope="mes">楼层</button><button type="button" class="dk-chip dk-on" data-scope="lore">设定</button><button type="button" class="dk-chip dk-on" data-scope="notes">便签和作者注</button><span class="dk-sdiv"></span><button type="button" class="dk-chip" data-cs="1">区分大小写</button></div>
+            <div class="dk-sopts"><button type="button" class="dk-chip dk-on" data-scope="mes">楼层</button><button type="button" class="dk-chip dk-on" data-scope="lore">设定</button><button type="button" class="dk-chip dk-on" data-scope="notes">便签和作者注</button><button type="button" class="dk-chip dk-on" data-scope="preset">预设</button><button type="button" class="dk-chip dk-on" data-scope="char">角色</button><span class="dk-sdiv"></span><button type="button" class="dk-chip" data-cs="1">区分大小写</button></div>
             <div class="dk-cap dk-shint">空格隔开几个词 = 要同时都有</div>
             <div class="dk-sres" id="dk_sres"></div>
         </div>`);
     document.body.append(sbox);
     const sq = byId('dk_sq'), sres = byId('dk_sres');
     let sItems = [], sOn = 0, sSeq = 0;
-    const sScope = new Set(['mes', 'lore', 'notes']);
+    const sScope = new Set(['mes', 'lore', 'notes', 'preset', 'char']);
     let sCase = false;
     listen(sbox.querySelector('.dk-sopts'), 'click', e => {
         const b = e.target.closest('.dk-chip');
@@ -1153,18 +1283,30 @@ export default function desk(api = {}) {
         }
         paintResults();
         // 设定条目：desk-lore.js 给，异步；回来时搜的字变了就丢掉
-        if (lore?.search && sScope.has('lore')) {
-            Promise.resolve().then(() => lore.search(q)).then(list => {
+        // 设定、角色、预设：各模块自己搜，异步；回来时搜的字变了就丢掉。都放在楼层前面（通常更想找这些）
+        const srcs = [
+            ['lore', lore, '设定', () => openInspector('lore')],
+            ['char', subs.char, '角色', () => openInspector('char')],
+            ['preset', subs.preset, '预设', () => { setSeg('preset'); if (!isOpen(binder)) setPanel(binder, true); }],
+        ];
+        for (const [key, mod, group, show] of srcs) {
+            if (!mod?.search || !sScope.has(key)) continue;
+            Promise.resolve().then(() => mod.search(q)).then(list => {
                 if (dead || seq !== sSeq || !Array.isArray(list) || !list.length) return;
-                // 设定栏自己的搜索不分大小写：要区分时这里再筛一遍（只看标题和小字）
+                // 模块自己的搜索不一定分大小写：要区分时这里再筛一遍（只看标题和小字）
                 if (sCase) list = list.filter(x => words.every(w => `${x.title ?? ''} ${x.sub ?? ''}`.includes(w)));
-                const add = list.slice(0, 30).map(x => ({ group: '设定', title: String(x.title ?? ''), sub: String(x.sub ?? ''), run: () => { openInspector('lore'); try { x.open?.(); } catch (e) { console.warn('[写字台] 打开设定条目失败', e); } } }));
-                // 设定放在楼层前面（通常更想找设定）
+                const add = list.slice(0, 30).map(x => ({ group, title: String(x.title ?? ''), sub: String(x.sub ?? ''), run: () => { show(); try { x.open?.(); } catch (e) { console.warn(`[写字台] 打开${group}失败`, e); } } }));
                 const keep = sItems[sOn];
-                sItems = [...add, ...sItems];
+                const order = ['设定', '角色', '预设'];
+                const head = sItems.filter(it => order.includes(it.group));
+                const rest = sItems.filter(it => !order.includes(it.group));
+                sItems = [...head, ...add, ...rest].sort((a, b) => {
+                    const ia = order.indexOf(a.group), ib = order.indexOf(b.group);
+                    return (ia < 0 ? 9 : ia) - (ib < 0 ? 9 : ib);
+                });
                 sOn = keep ? sItems.indexOf(keep) : 0;
                 paintResults();
-            }).catch(e => console.warn('[写字台] 设定搜索失败', e));
+            }).catch(e => console.warn(`[写字台] ${group}搜索失败`, e));
         }
     }
     function openNote(id, q) {
@@ -1272,6 +1414,30 @@ export default function desk(api = {}) {
     });
     offs.push(() => { try { lore?.cleanup?.(); } catch (e) { console.warn('[写字台] 设定栏清理失败', e); } lore = null; });
 
+    // 左栏「预设」页（desk-preset.js 的 mountPreset）、右栏「角色」页（desk-char.js 的 mountChar）
+    const subs = {};   // { preset: { cleanup, search }, char: { … } }
+    function mountSub(key, file, name, root) {
+        idle(async () => {
+            const wip = () => { if (!dead && !root.childElementCount) root.innerHTML = '<div class="dk-empty">这一页还在做。</div>'; };
+            try {
+                const m = await import(new URL(`./${file}` + new URL(import.meta.url).search, import.meta.url).href);
+                if (dead) return;
+                const fn = m[name] || m.default;
+                if (typeof fn !== 'function') { wip(); return; }
+                const r = await fn({ root, st: ctx(), isMobile, toast });
+                if (dead) { try { (r?.cleanup || r)?.(); } catch { /* 忽略 */ } return; }
+                subs[key] = r && typeof r === 'object' ? r : (typeof r === 'function' ? { cleanup: r } : null);
+                if (!subs[key]) wip();
+            } catch (e) {
+                console.warn(`[写字台] ${file} 没载入`, e);
+                if (!dead) { root.textContent = ''; wip(); }
+            }
+        });
+        offs.push(() => { try { subs[key]?.cleanup?.(); } catch (e) { console.warn(`[写字台] ${file} 清理失败`, e); } delete subs[key]; });
+    }
+    mountSub('preset', 'desk-preset.js', 'mountPreset', byId('dk_preset'));
+    mountSub('char', 'desk-char.js', 'mountChar', byId('dk_char'));
+
     // ================================================================
     // 酒馆的事件
     // ================================================================
@@ -1284,6 +1450,7 @@ export default function desk(api = {}) {
         later(() => { tagAll(); renderBinder(); const last = chat().length - 1; if (last >= 0) markCur(last); scrollCurIntoView(true); }, 50);
         loadDraft();
         later(loadNotes, 80);
+        syncNoChat();
     }
     onEv(T.CHAT_CHANGED, onChat);
     onEv(T.CHAT_CHANGED, () => { try { write?.onChatChanged?.(); } catch { /* 忽略 */ } });
@@ -1316,6 +1483,8 @@ export default function desk(api = {}) {
     // ================================================================
     layoutMode();
     paintEnter();
+    setSeg('toc');
+    syncNoChat();
     setTab(tab);
     setTw(tw);
     setFp(fp);

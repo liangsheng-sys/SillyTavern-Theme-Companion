@@ -365,7 +365,7 @@
     pointer-events: none;
 }
 
-/* 小部件：勾选行 + 来源小字 + 默认收起的选项分组 */
+/* 小部件：勾选行 + 来源小字 + 「说明」开合；下面是可收起的说明和默认收起的选项分组 */
 .daynight-settings .dn-widgets-intro {
     margin: 0 0 4px;
 }
@@ -374,8 +374,24 @@
     margin-top: 10px;
 }
 
-.daynight-settings .dn-widget > span:nth-of-type(1) {
+.daynight-settings .dn-widget-head {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+}
+
+.daynight-settings .dn-widget-name {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
     font-weight: 600;
+    cursor: pointer;
+}
+
+.daynight-settings .dn-widget-name input {
+    margin: 0;
 }
 
 .daynight-settings .dn-widget-from {
@@ -391,6 +407,73 @@
     border-radius: 4px;
 }
 
-.daynight-settings .dn-widget-opts {
-    margin-left: 1.8em;
+.daynight-settings .dn-widget-body {
+    padding-left: 1.8em;
+}
+
+.daynight-settings .dn-widget-body > .dn-note {
+    margin-top: 2px;
+}
+
+/* 折叠标题：「已安装」「还没装的」「小部件」，和每个小部件的「说明」。开合记在扩展设置里 */
+.daynight-settings .dn-foldhead {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    user-select: none;
+}
+
+.daynight-settings .dn-foldhead::before {
+    content: "▸";
+    display: inline-block;
+    width: 1em;
+    transition: transform 0.15s ease;
+}
+
+.daynight-settings .dn-foldhead[aria-expanded='true']::before {
+    transform: rotate(90deg);
+}
+
+.daynight-settings .dn-foldhead::after {
+    content: "展开";
+    margin-left: auto;
+    font-size: 0.85rem;
+    font-weight: normal;
+    letter-spacing: 0;
+    opacity: 0.7;
+}
+
+.daynight-settings .dn-foldhead[aria-expanded='true']::after {
+    content: "收起";
+}
+
+.daynight-settings .dn-foldhead:hover,
+.daynight-settings .dn-foldhead:focus-visible {
+    color: var(--SmartThemeBodyColor);
+}
+
+.daynight-settings .dn-foldhead:focus-visible {
+    outline: 1px dashed currentColor;
+    outline-offset: 2px;
+}
+
+/* 小部件那一行末尾的「说明」：小字按钮，不要后面的「展开 / 收起」 */
+.daynight-settings .dn-foldbtn {
+    gap: 2px;
+    font-size: 0.85em;
+    opacity: 0.8;
+}
+
+.daynight-settings .dn-foldhead.dn-foldbtn::after {
+    content: none;
+}
+
+.daynight-settings .dn-widget-name + .dn-foldbtn {
+    margin-left: auto;
+}
+
+/* 「已安装」下面：全选 / 更新勾选的 / 删除勾选的 */
+.daynight-settings .dn-mine-bar {
+    flex-wrap: wrap;
 }
