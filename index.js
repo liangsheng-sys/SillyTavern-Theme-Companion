@@ -613,6 +613,7 @@ async function retireThemes() {
 
 const picked = new Set();       // 列表里勾了要装的系列名
 const pickedMine = new Set();   // 「已安装」里勾了要一起更新 / 删除的系列名
+let mineSelecting = false;      // 「已安装」点了「多选」才出勾选框
 
 function themeRow(fam, st) {
     const row = document.createElement('div');
@@ -625,6 +626,7 @@ function themeRow(fam, st) {
         box.checked = picked.has(fam.family);
         box.onchange = () => { box.checked ? picked.add(fam.family) : picked.delete(fam.family); syncPickBar(); };
     } else {
+        if (!mineSelecting) box.style.display = 'none';   // 酒馆给勾选框设了 display，hidden 属性压不住
         box.title = '勾上，一起更新或删除';
         box.checked = pickedMine.has(fam.family);
         box.onchange = () => { box.checked ? pickedMine.add(fam.family) : pickedMine.delete(fam.family); syncMineBar(); };
@@ -696,8 +698,13 @@ function syncThemes() {
         for (const n of [...pickedMine]) if (!mineNames.includes(n)) pickedMine.delete(n);
         const bar = document.createElement('div');
         bar.className = 'dn-pick-bar dn-mine-bar';
-        bar.innerHTML = '<div class="menu_button dn-mine-all"></div><div class="menu_button dn-mine-update"></div><div class="menu_button dn-mine-delete"></div>';
+        bar.innerHTML = '<div class="menu_button dn-mine-all"></div><div class="menu_button dn-mine-update"></div><div class="menu_button dn-mine-delete"></div><div class="menu_button dn-mine-select"></div>';
         body.append(bar);
+        bar.querySelector('.dn-mine-select').onclick = () => {
+            mineSelecting = !mineSelecting;
+            if (!mineSelecting) pickedMine.clear();
+            syncThemes();
+        };
         bar.querySelector('.dn-mine-all').onclick = () => {
             const all = mineNames.every(n => pickedMine.has(n));
             for (const n of mineNames) all ? pickedMine.delete(n) : pickedMine.add(n);
@@ -744,7 +751,7 @@ function syncPickBar(names) {
     go.classList.toggle('disabled', !picked.size);
 }
 
-// 「已安装」下面那一条：全选；勾了至少一套才出现「更新」「删除」
+// 「已安装」下面那一条：平时只有「多选」；点了出勾选框和「全选」，勾了至少一套才出现「更新」「删除」，「完成」收回去
 function syncMineBar(names) {
     const bar = document.querySelector('#dn_themes .dn-mine-bar');
     if (!bar) return;
@@ -754,7 +761,11 @@ function syncMineBar(names) {
     const upd = bar.querySelector('.dn-mine-update'), del = bar.querySelector('.dn-mine-delete');
     upd.textContent = `更新勾选的 ${n} 套`;
     del.textContent = `删除勾选的 ${n} 套`;
-    upd.style.display = del.style.display = n ? '' : 'none';
+    upd.style.display = del.style.display = mineSelecting && n ? '' : 'none';
+    bar.querySelector('.dn-mine-all').style.display = mineSelecting ? '' : 'none';
+    const sel = bar.querySelector('.dn-mine-select');
+    sel.textContent = mineSelecting ? '完成' : '多选';
+    sel.title = mineSelecting ? '收起勾选框' : '勾选几套，一起更新或删除';
 }
 
 const famList = fams => fams.map(f => `「${f.family}」`).join('');
@@ -1607,7 +1618,7 @@ function renderWidgets(box = document.getElementById('dn_widgets')) {
             const r = optionRow(o, widgetGet(def, optKey(o)), v => widgetSet(def, optKey(o), v));
             if (r) d.append(r);
         }
-        body.append(d);
+        item.append(d);   // 放在说明外面：收起说明时选项还在
     }
 }
 

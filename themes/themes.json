@@ -1771,7 +1771,7 @@
     },
     {
         "family": "正在播放",
-        "version": "0.2.6",
+        "version": "1.0.0",
         "variantLabel": "变体",
         "options": [],
         "themes": [
@@ -1781,7 +1781,6 @@
                 "label": "正在播放"
             }
         ],
-        "draft": true,
         "blurb": "音乐播放器：正在播放的封面、歌词式正文、年度报告",
         "thumb": "assets/thumbs/nowplaying.webp",
         "preview": "assets/thumbs/nowplaying-big.webp",
@@ -2376,6 +2375,20 @@
             }
         ],
         "blurb": "像素农场游戏风：木框纸板、大头像和卷轴名牌，日历时钟、好感心心、体力条",
+        "links": [
+            [
+                "类脑",
+                "https://discord.com/channels/1134557553011998840/1570726954141876244"
+            ],
+            [
+                "旅程",
+                "https://discord.com/channels/1291925535324110879/1570732760425963580"
+            ],
+            [
+                "棱镜",
+                "https://discord.com/channels/1461731450058575986/1570734002372087918"
+            ]
+        ],
         "thumb": "assets/thumbs/farm.webp",
         "preview": "assets/thumbs/farm-big.webp",
         "module": "modules/farm.js",
@@ -3003,6 +3016,20 @@
             }
         ],
         "blurb": "方寸小屋，Unpacking 风的像素房间：房间里的东西就是菜单。第一间是大学宿舍 302，聊天写在学生用笺上",
+        "links": [
+            [
+                "类脑",
+                "https://discord.com/channels/1134557553011998840/1573973169193357433"
+            ],
+            [
+                "旅程",
+                "https://discord.com/channels/1291925535324110879/1573974543268192338"
+            ],
+            [
+                "棱镜",
+                "https://discord.com/channels/1461731450058575986/1573975494293196891"
+            ]
+        ],
         "thumb": "assets/thumbs/dorm.webp",
         "preview": "assets/thumbs/dorm-big.webp",
         "module": "modules/dorm.js",
@@ -3015,7 +3042,7 @@
     },
     {
         "family": "写字台",
-        "version": "0.3.0",
+        "version": "0.3.1",
         "variantLabel": "变体",
         "options": [
             {
@@ -3090,7 +3117,7 @@
                 "type": "select",
                 "var": "--dk-measure",
                 "label": "正文行宽",
-                "default": "38em",
+                "default": "100%",
                 "choices": [
                     [
                         "34em",
@@ -3109,7 +3136,7 @@
                         "铺满（只留两边留白）"
                     ]
                 ],
-                "note": "一行太长不好读，所以默认收在中间。稿纸永远和正文一样宽"
+                "note": "默认铺满；嫌一行太长不好读可以收窄。稿纸永远和正文一样宽"
             },
             {
                 "type": "select",
