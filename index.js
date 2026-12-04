@@ -1005,10 +1005,12 @@ function setOptionCss(css) {
 
 // 带 attr 的选项：值写成 <html data-<attr>="值">（如纸上访谈的昼版纸张 data-paper），默认值不写。
 // 用函数自己的属性记着写过哪些：模块开头读缓存时就会调用，那时下面的 let/const 还不能用
+// attr 名可以带连字符（如伏案的 dk-mtop → data-dk-mtop）：dataset 要驼峰写法，直接写 'dk-mtop' 会抛错
 function setAttrs(map) {
+    const camel = k => k.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
     const prev = setAttrs.keys || [];
-    for (const k of prev) if (!(k in map)) delete root.dataset[k];
-    for (const [k, v] of Object.entries(map)) if (root.dataset[k] !== v) root.dataset[k] = v;
+    for (const k of prev) if (!(k in map)) delete root.dataset[camel(k)];
+    for (const [k, v] of Object.entries(map)) if (root.dataset[camel(k)] !== v) root.dataset[camel(k)] = v;
     setAttrs.keys = Object.keys(map);
 }
 
