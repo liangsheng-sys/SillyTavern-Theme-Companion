@@ -3041,8 +3041,8 @@
         ]
     },
     {
-        "family": "写字台",
-        "version": "0.3.1",
+        "family": "伏案",
+        "version": "1.0.0",
         "variantLabel": "变体",
         "options": [
             {
@@ -3100,14 +3100,14 @@
                 "choices": [
                     [
                         "desk",
-                        "写字台：浮动顶栏 + 工具面板"
+                        "伏案：浮动顶栏 + 工具面板"
                     ],
                     [
                         "st",
                         "酒馆原来的顶栏"
                     ]
                 ],
-                "note": "写字台的顶栏只留目录、设定、工具三个按钮，酒馆的按钮都在「工具」里"
+                "note": "伏案的顶栏只留目录、设定、工具三个按钮，酒馆的按钮都在「工具」里"
             },
             {
                 "type": "head",
@@ -3168,16 +3168,23 @@
         ],
         "themes": [
             {
-                "name": "写字台",
-                "file": "写字台.json",
-                "label": "写字台"
+                "name": "伏案",
+                "file": "伏案.json",
+                "label": "伏案"
             }
         ],
-        "draft": true,
-        "blurb": "写作软件式的工作台：左边目录，中间前文和稿纸，右边设定集和笔记。给自己打很多字、边写边改世界书的人",
+        "blurb": "DraftBench，写作软件式的工作台：左边目录，中间前文和稿纸，右边设定集和笔记。给自己打很多字、边写边改世界书的人",
         "widgetsOff": {
-            "floors": "写字台左边已经有目录"
+            "floors": "伏案左边已经有目录"
         },
-        "module": "modules/desk.js"
+        "thumb": "assets/thumbs/desk.webp",
+        "preview": "assets/thumbs/desk-big.webp",
+        "module": "modules/desk.js",
+        "retired": [
+            {
+                "name": "写字台",
+                "formerFamily": "写字台"
+            }
+        ]
     }
 ]
