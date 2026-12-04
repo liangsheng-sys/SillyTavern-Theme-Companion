@@ -259,7 +259,13 @@ export default async function start({ family, store }) {
     menuItem.querySelector('span').textContent = `${family}设置`;
     menuItem.addEventListener('click', openSettings);
     menuItem.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openSettings(); } });
-    document.getElementById('extensionsMenu')?.append(menuItem);
+    // 没有选项的主题（如正在播放）不加菜单：点开只有一行空话。主题支持昼夜的话还是加（没伴侣时在这里切），套上主题才量得到，所以轮询时再看
+    const hasOpts = options.some(o => !o.hidden && o.type !== 'head' && optKey(o));
+    const addMenu = () => {
+        if (menuItem.isConnected) return;
+        if (hasOpts || (names.has(ctx()?.powerUserSettings?.theme) && getComputedStyle(root).getPropertyValue('--dn-support').trim() === '1')) document.getElementById('extensionsMenu')?.append(menuItem);
+    };
+    addMenu();
 
     // 第一次装上时提示一次（记在 localStorage）
     try {
@@ -268,14 +274,16 @@ export default async function start({ family, store }) {
             localStorage.setItem(k, '1');
             const using = names.has(ctx()?.powerUserSettings?.theme);
             setTimeout(() => window.toastr?.info(
-                using ? `调选项：点输入框左边的魔杖 →「${family}设置」` : `还要导入主题「${family}」的 JSON 并选上它，脚本才会开始工作。选项在魔杖菜单 →「${family}设置」`,
+                using ? (hasOpts ? `调选项：点输入框左边的魔杖 →「${family}设置」` : `套着「${family}」时自动工作，换成别的主题时自动卸下`)
+                    : `还要导入主题「${family}」的 JSON 并选上它，脚本才会开始工作。${hasOpts ? `选项在魔杖菜单 →「${family}设置」` : ''}`,
                 `「${family}」的脚本装好了`, { timeOut: 10000 }), 1500);
         }
     } catch { /* 存不了就算了 */ }
 
     await sync();
     await loading;
-    const timer = setInterval(() => { if (!document.hidden) sync(); }, 2000);
+    addMenu();
+    const timer = setInterval(() => { if (!document.hidden) { sync(); addMenu(); } }, 2000);
 
     return () => {
         stopped = true;

@@ -1,0 +1,17 @@
+{
+  "type": "script",
+  "enabled": true,
+  "name": "主题 · 正在播放",
+  "id": "702c57b3-c370-53d8-a3f9-b75b5827d82e",
+  "content": "// 主题「正在播放」自带的脚本，单独当酒馆助手脚本用（不用装主题伴侣）。代码从 GitHub 载入，作者更新后自动跟上（最多晚半天）。\n// 要先导入主题「正在播放」的 JSON 并选上它，脚本才开始工作；换成别的主题时自动卸下。装了主题伴侣时让给伴侣，不会重复。\nconst SRC = 'https://testingcf.jsdelivr.net/gh/liangsheng-sys/SillyTavern-Theme-Companion@main/th-theme.js';\nconst where = { type: 'script', script_id: getScriptId() };\nconst store = { get: () => getVariables(where), set: d => replaceVariables(d, where) };\nlet stop = null, gone = false;\n$(async () => {\n  try {\n    // 在酒馆主页面里载入（主题脚本要操作的是主页面，不是脚本自己的小窗口）\n    const load = window.parent.Function('u', 'return import(u)');\n    const s = await (await load(SRC)).default({ family: \"正在播放\", store });\n    if (gone) s(); else stop = s;\n  } catch (e) {\n    console.error('[正在播放] 载入失败', e);\n    toastr.error(String(e?.message || e), '「正在播放」的脚本载入失败');\n  }\n});\n$(window).on('pagehide', () => { gone = true; stop?.(); });\n",
+  "info": "音乐播放器：正在播放的封面、歌词式正文、年度报告\n\n用法：\n1. 下载主题文件并在「用户设置 → 主题」旁边的导入按钮导入：\n   https://github.com/liangsheng-sys/SillyTavern-Theme-Companion/blob/main/themes/%E6%AD%A3%E5%9C%A8%E6%92%AD%E6%94%BE.json\n   （打开链接后点右上角的下载按钮）\n2. 选上主题「正在播放」，这个脚本就开始工作；换成别的主题时自动卸下。\n\n装了主题伴侣（https://github.com/liangsheng-sys/SillyTavern-Theme-Companion）的话不需要这个脚本：伴侣会自己载入，这个脚本自动让开。",
+  "button": {
+    "enabled": false,
+    "buttons": []
+  },
+  "data": {},
+  "export_with": {
+    "data": true,
+    "button": true
+  }
+}
