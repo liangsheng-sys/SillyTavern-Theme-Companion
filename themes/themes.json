@@ -3042,7 +3042,7 @@
     },
     {
         "family": "伏案",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "variantLabel": "变体",
         "options": [
             {
@@ -3114,6 +3114,17 @@
                 "label": "排版"
             },
             {
+                "type": "number",
+                "var": "--dk-size",
+                "unit": "px",
+                "label": "正文字号（像素）",
+                "default": 17,
+                "min": 12,
+                "max": 28,
+                "step": 1,
+                "note": "前文和稿纸一起变；手机上自动小 1 像素"
+            },
+            {
                 "type": "select",
                 "var": "--dk-measure",
                 "label": "正文行宽",
@@ -3164,6 +3175,61 @@
                 "on": "var(--dk-size)",
                 "off": "15px",
                 "note": "关掉后稿纸用小一号的字"
+            },
+            {
+                "type": "select",
+                "var": "--dk-q",
+                "label": "对白颜色",
+                "default": "inherit",
+                "choices": [
+                    [
+                        "inherit",
+                        "和正文一样"
+                    ],
+                    [
+                        "var(--dk-accent)",
+                        "强调色（蓝）"
+                    ],
+                    [
+                        "var(--dk-q-pick)",
+                        "自选（用下面两个颜色）"
+                    ]
+                ],
+                "note": "引号里的话（酒馆的「引用文字」）"
+            },
+            {
+                "type": "color",
+                "var": "--dk-q-day",
+                "label": "自选对白色 · 白天",
+                "default": "#2B4C7E"
+            },
+            {
+                "type": "color",
+                "var": "--dk-q-night",
+                "label": "自选对白色 · 夜里",
+                "default": "#8EB1E3"
+            },
+            {
+                "type": "head",
+                "label": "快速回复"
+            },
+            {
+                "type": "select",
+                "key": "qrPos",
+                "attr": "dk-qr",
+                "label": "快速回复按钮放哪",
+                "default": "top",
+                "choices": [
+                    [
+                        "top",
+                        "单起一行，放在稿纸上面"
+                    ],
+                    [
+                        "inline",
+                        "稿纸标题下面（原来的样子）"
+                    ]
+                ],
+                "note": "快速回复、酒馆助手脚本按钮这一排"
             }
         ],
         "themes": [
