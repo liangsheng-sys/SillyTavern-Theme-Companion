@@ -477,3 +477,23 @@
 .daynight-settings .dn-mine-bar {
     flex-wrap: wrap;
 }
+
+/* 我的补充 CSS */
+.daynight-settings .dn-usercss-box {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    min-height: 10em;
+    margin: 6px 0;
+    resize: vertical;
+    font-family: Consolas, 'Courier New', monospace;
+    font-size: 0.85em;
+    line-height: 1.45;
+    white-space: pre;
+    tab-size: 4;
+}
+
+.daynight-settings .dn-usercss-stale .dn-note {
+    display: block;
+    font-weight: 600;
+}

@@ -33,6 +33,7 @@ const DEFAULTS = {
     tryDrafts: false,        // 试用施工中的主题（默认不装、不列出）
     widgets: {},             // 小部件 id → { on: 启用没有, opts: { 选项 → 值 } }
     folds: {},               // 面板里折叠分组的开合：分组 id → true 展开 / false 收起（没有 = 用默认）
+    userCss: {},             // 系列名 → { css, ver: 写的时候主题的版本, off: 暂时停用, noticed: 已提醒过的主题版本 }（我的补充 CSS）
 };
 const root = document.documentElement;
 
@@ -1090,7 +1091,7 @@ function optionAttrs(fam) {
 
 function applyOptions() {
     const fam = currentFamily();
-    const css = fam ? optionCss(fam) : '';
+    const css = fam ? optionCss(fam) + userCss(fam) : '';
     const attrs = fam ? optionAttrs(fam) : {};
     setOptionCss(css);
     setAttrs(attrs);
@@ -1098,6 +1099,25 @@ function applyOptions() {
     formatDates();
     syncWidgets();   // 先卸下让位的小部件，再载主题脚本（两边会用同样的元素 id）
     syncModule(fam);
+    noticeUserCss(fam);
+}
+
+// 我的补充 CSS：用户自己接在主题后面的 CSS（如社区里改的手机稿纸）。存在伴侣设置里，更新主题不会冲掉；
+// 主题名不用改，主题脚本、选项、昼夜照常。和选项 CSS 写在同一个 <style> 里（排在酒馆自订 CSS 后面），也一起进加载缓存，不闪。
+// 记下写的时候主题是哪一版：主题更新后提醒一次「对不上可以先停用」
+const userCssRec = fam => settings().userCss[fam.family];
+function userCss(fam) {
+    const r = userCssRec(fam);
+    return r?.css?.trim() && !r.off ? `\n/* ==== 我的补充 CSS ==== */\n${r.css}\n` : '';
+}
+const userCssStale = (fam, r = userCssRec(fam)) => !!(r?.css?.trim() && isVersion(r.ver) && isVersion(fam.version) && newer(fam.version, r.ver));
+function noticeUserCss(fam) {
+    const r = fam && userCssRec(fam);
+    if (!r || r.off || !userCssStale(fam, r) || r.noticed === fam.version) return;
+    r.noticed = fam.version;
+    save();
+    toastr.info(`你的「补充 CSS」写于 ${r.ver}，「${fam.family}」已更新到 ${fam.version}。版面要是错位，先在主题设置里把它暂时停用试试。点这里打开`,
+        '主题伴侣', { timeOut: 15000, extendedTimeOut: 8000, onclick: openOptionsPopup });
 }
 
 // 系列自带的脚本（themes.json 里的 module，如 WPS 的可拖标尺）：用这套主题时载入，换走时清理
@@ -1543,6 +1563,7 @@ ${o.label}`;
     }
 
     if (fam.sound) renderSound(box, fam);
+    renderUserCss(box, fam);
 
     const reset = document.createElement('div');
     reset.className = 'menu_button dn-reset';
@@ -1558,6 +1579,71 @@ ${o.label}`;
         if (box.id !== 'dn_options') renderOptions(box);
     };
     box.append(reset);
+}
+
+// 主题设置最下面的「我的补充 CSS」：一个文本框 + 暂时停用；恢复默认设置不清它
+function renderUserCss(box, fam) {
+    const s = settings();
+    const rec = () => s.userCss[fam.family];
+    const d = document.createElement('details');
+    d.className = 'dn-fold dn-usercss';
+    rememberDetails(d, `usercss:${fam.family}`);
+    const sum = document.createElement('summary');
+    sum.className = 'dn-subhead';
+    const paintSum = () => { const r = rec(); sum.textContent = '我的补充 CSS' + (r?.css?.trim() ? (r.off ? '（已停用）' : '（在用）') : ''); };
+    paintSum();
+    const note = document.createElement('small');
+    note.className = 'dn-note';
+    note.textContent = `写在这里的 CSS 接在「${fam.family}」后面生效。它存在伴侣自己的设置里：更新主题不会冲掉，主题名不用改，主题脚本和上面的选项都照常能用。主题以后改了结构，这段可能对不上，要自己调。`;
+    const stale = document.createElement('div');
+    stale.className = 'dn-usercss-stale';
+    const paintStale = () => {
+        const r = rec();
+        stale.replaceChildren();
+        if (!userCssStale(fam, r)) return;
+        const t = document.createElement('small');
+        t.className = 'dn-note';
+        t.textContent = `这段写于 ${r.ver}，主题现在是 ${fam.version}。版面错位的话，先勾「暂时停用」对比一下。`;
+        const ok = document.createElement('div');
+        ok.className = 'menu_button dn-wide';
+        ok.textContent = '看过了，没问题';
+        ok.onclick = () => { rec().ver = fam.version; save(); paintStale(); };
+        stale.append(t, ok);
+    };
+    paintStale();
+    const ta = document.createElement('textarea');
+    ta.className = 'text_pole dn-usercss-box';
+    ta.spellcheck = false;
+    ta.rows = 8;
+    ta.placeholder = '/* 例：手机上把发送键改圆 */\n#send_but { border-radius: 999px; }';
+    ta.value = rec()?.css ?? '';
+    let timer;
+    ta.oninput = () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+            const r = rec();
+            if (!ta.value.trim() && !r?.off) delete s.userCss[fam.family];
+            else s.userCss[fam.family] = { ...r, css: ta.value, ver: fam.version };   // 改过就算对上了这一版
+            save();
+            applyOptions();
+            paintSum();
+            paintStale();
+        }, 400);
+    };
+    const offRow = field('暂时停用');
+    offRow.classList.add('dn-check');
+    const off = document.createElement('input');
+    off.type = 'checkbox';
+    off.checked = !!rec()?.off;
+    off.onchange = () => {
+        s.userCss[fam.family] = { ...rec(), css: rec()?.css ?? ta.value, ver: rec()?.ver ?? fam.version, off: off.checked };
+        save();
+        applyOptions();
+        paintSum();
+    };
+    offRow.append(off);
+    d.append(sum, note, stale, ta, offRow);
+    box.append(d);
 }
 
 // 一个选项的一行（标签 + 输入框）：主题设置和小部件的选项共用。set(新值) 存起来并套用；不认识的类型返回 null

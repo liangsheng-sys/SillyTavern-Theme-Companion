@@ -49,6 +49,13 @@ const ctx = () => window.SillyTavern?.getContext?.();
 // 伴侣装着且在跑：它的设置面板在页面上
 const companion = () => document.getElementById('daynight_settings') ? ctx()?.extensionSettings?.daynight : null;
 const DN_KEY = '_daynight';   // 没有伴侣时的昼夜：auto（跟随系统）/ day / night
+const UC_KEY = '_userCss';    // 我的补充 CSS：{ css, ver: 写的时候主题的版本, off: 暂时停用, noticed }（和伴侣的同名功能一样）
+const newer = (a, b) => {     // a 比 b 新？
+    const pa = String(a).split('.').map(Number), pb = String(b).split('.').map(Number);
+    for (let i = 0; i < 3; i++) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0);
+    return false;
+};
+const isVer = v => /^\d/.test(v || '');
 const DN_CHOICES = [['auto', '跟随系统'], ['day', '白天'], ['night', '夜晚']];
 
 const SET_CSS = `
@@ -62,7 +69,9 @@ const SET_CSS = `
 .dnt-set .dnt-row input[type=number] { width: 8em; }
 .dnt-set .dnt-row input[type=color] { width: 3em; height: 1.8em; padding: 0; border: none; background: none; }
 .dnt-set .dnt-note { flex-basis: 100%; font-size: .85em; line-height: 1.4; }
-.dnt-set .dnt-foot { margin-top: 12px; font-size: .85em; }`;
+.dnt-set .dnt-foot { margin-top: 12px; font-size: .85em; }
+.dnt-set .dnt-uc { width: 100%; box-sizing: border-box; min-height: 10em; resize: vertical; font-family: Consolas, 'Courier New', monospace; font-size: .85em; line-height: 1.45; white-space: pre; tab-size: 4; }
+.dnt-set .dnt-warn { font-size: .85em; font-weight: 600; }`;
 
 function optionRow(o, get, set) {
     const row = document.createElement('label');
@@ -133,7 +142,8 @@ export default async function start({ family, store }) {
     let attrsSet = [];
     function applyOpts(on) {
         const s = saved();
-        const css = on ? optionCss(options, s) : '';
+        const uc = s[UC_KEY];
+        const css = on ? optionCss(options, s) + (uc?.css?.trim() && !uc.off ? `\n/* ==== 我的补充 CSS ==== */\n${uc.css}\n` : '') : '';
         if (css) { if (!styleEl.isConnected) document.body.append(styleEl); if (styleEl.textContent !== css) styleEl.textContent = css; }
         else styleEl.remove();
         const want = {};
@@ -177,6 +187,7 @@ export default async function start({ family, store }) {
         return '';
     };
 
+    const ucStale = uc => !!(uc?.css?.trim() && isVer(uc.ver) && isVer(fam.version) && newer(fam.version, uc.ver));
     let cleanup = null, loading = null, stopped = false, why = null;
     const url = new URL(fam.module, ROOT);
     url.searchParams.set('v', `${fam.version || ''}-${Date.now() / 36e5 | 0}`);   // 一小时内用缓存
@@ -198,6 +209,11 @@ export default async function start({ family, store }) {
             if (r == null) { applyOpts(false); why = '页面还没准备好，稍后再试'; return; }   // 主题脚本找不到酒馆的元素：下一轮再试
             cleanup = typeof r === 'function' ? r : r?.cleanup || (() => {});
             console.info(tag, '已载入');
+            const uc = saved()[UC_KEY];
+            if (uc?.css?.trim() && !uc.off && ucStale(uc) && uc.noticed !== fam.version) {
+                api.set(UC_KEY, { ...uc, noticed: fam.version });
+                window.toastr?.info(`你的「补充 CSS」写于 ${uc.ver}，「${family}」已更新到 ${fam.version}。版面要是错位，先在魔杖 →「${family}设置」里把它暂时停用试试`, family, { timeOut: 15000 });
+            }
         }).catch(e => {
             console.error(tag, '载入失败', e);
             applyOpts(false);
@@ -243,6 +259,36 @@ export default async function start({ family, store }) {
             const dn = { type: 'select', key: DN_KEY, label: '白天 / 夜晚', choices: DN_CHOICES, default: 'auto', note: '跟随系统：手机或电脑是深色模式时就是夜晚' };
             if (companion()) dn.note = '装了主题伴侣，昼夜在伴侣里切，这里的不生效';
             box.append(optionRow(dn, o => optionValue(o, saved()), set));
+        }
+        // 我的补充 CSS
+        {
+            const h = document.createElement('h3');
+            h.textContent = '我的补充 CSS';
+            const n = document.createElement('div');
+            n.className = 'dnt-note';
+            n.textContent = `接在「${family}」后面生效，存在这个脚本的设置里：重新导入、更新主题都不会冲掉。主题以后改了结构，这段可能对不上，要自己调。`;
+            const warn = document.createElement('div');
+            warn.className = 'dnt-warn';
+            const paintWarn = () => { const uc = saved()[UC_KEY]; warn.textContent = ucStale(uc) ? `这段写于 ${uc.ver}，主题现在是 ${fam.version}。版面错位的话，先勾「暂时停用」对比一下。` : ''; };
+            paintWarn();
+            const ta = document.createElement('textarea');
+            ta.className = 'text_pole dnt-uc';
+            ta.spellcheck = false;
+            ta.rows = 8;
+            ta.placeholder = '/* 例：手机上把发送键改圆 */\n#send_but { border-radius: 999px; }';
+            ta.value = saved()[UC_KEY]?.css ?? '';
+            let timer;
+            ta.oninput = () => {
+                clearTimeout(timer);
+                timer = setTimeout(() => {
+                    const uc = saved()[UC_KEY];
+                    api.set(UC_KEY, !ta.value.trim() && !uc?.off ? undefined : { ...uc, css: ta.value, ver: fam.version });
+                    paintWarn();
+                }, 400);
+            };
+            const off = optionRow({ type: 'toggle', key: UC_KEY, label: '暂时停用', default: false }, () => !!saved()[UC_KEY]?.off,
+                (_, v) => { const uc = saved()[UC_KEY] || {}; api.set(UC_KEY, { ...uc, css: uc.css ?? ta.value, ver: uc.ver ?? fam.version, off: v }); });
+            box.append(h, n, warn, ta, off);
         }
         const foot = document.createElement('div');
         foot.className = 'dnt-foot';

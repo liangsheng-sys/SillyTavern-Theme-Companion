@@ -996,7 +996,7 @@ export default function desk(api = {}) {
         if (b && !sel) { const p = s + a.length; ta.setSelectionRange(p, p); }
         else if (b && sel) { ta.setSelectionRange(s + a.length, s + a.length + sel.length); }
     }
-    listen(syms, 'pointerdown', e => { if (e.target.closest('.dk-sym')) e.preventDefault(); });   // 不让输入框失焦（键盘别收起来）
+    listen(syms, 'pointerdown', e => e.preventDefault());   // 点符号条任何地方（包括按钮之间的空隙、自己加的「收起」按钮）都不让输入框失焦（键盘别收起来）
     function symAct(k) {
         ta.focus();
         const s0 = ta.selectionStart, e0 = ta.selectionEnd;
