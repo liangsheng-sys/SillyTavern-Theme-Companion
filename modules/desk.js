@@ -699,6 +699,44 @@ export default function desk(api = {}) {
     const cont = mk('button', { type: 'button', id: 'dk_cont', className: 'dk-btn', title: '让 AI 接着上一段往下写（酒馆的「继续」）' }, '<span class="dk-pc">让 AI 接着写</span><span class="dk-m">接着写</span>');
     rightForm.prepend(cont);
     listen(cont, 'click', () => byId('option_continue')?.click());
+
+    // ---------- 手机：读的时候稿纸收成一条输入栏，光标进稿纸才展开（主题设置「手机稿纸」选「一直展开」就不收） ----------
+    // #sheld.dk-mtype = 正在写（光标在稿纸里）；收起时快速回复收进 #dk_qrbtn，点开是一个浮层（#sheld.dk-qrpop）
+    const qrBtn = mk('button', { type: 'button', id: 'dk_qrbtn', className: 'dk-ib', title: '快速回复', ariaLabel: '快速回复' }, '<i class="fa-solid fa-bolt"></i>');
+    rightForm.prepend(qrBtn);
+    let typing = false;
+    function setTyping(on) {
+        if (typing === on) return;
+        typing = on;
+        sheld.classList.toggle('dk-mtype', on);
+        if (on) sheld.classList.remove('dk-qrpop');
+        later(() => syncMirror(), 30);
+    }
+    offs.push(() => sheld.classList.remove('dk-mtype', 'dk-qrpop'));
+    listen(ta, 'focus', () => setTyping(true));
+    // 失焦稍等一下再收：点「发送」时先失焦，别让版面在这次点击落下前就变了
+    listen(ta, 'blur', () => later(() => { if (document.activeElement !== ta) setTyping(false); }, 150));
+    if (document.activeElement === ta) setTyping(true);
+    // 安卓按返回键收起键盘时，输入框还留着光标：屏幕突然变高很多就当作写完了
+    let lastVH = window.visualViewport?.height ?? window.innerHeight;
+    const onVH = () => {
+        const h = window.visualViewport?.height ?? window.innerHeight;
+        if (isMobile() && typing && document.activeElement === ta && h - lastVH > 120 && !root.classList.contains('dk-focus')) ta.blur();
+        lastVH = h;
+    };
+    listen(window, 'resize', onVH);
+    if (window.visualViewport) listen(window.visualViewport, 'resize', onVH);
+    listen(qrBtn, 'click', () => sheld.classList.toggle('dk-qrpop'));
+    listen(document, 'pointerdown', e => {
+        if (!sheld.classList.contains('dk-qrpop') || e.target.closest?.('#dk_qrbtn, #qr--bar, .qr--popout, .ctx-menu, .list-group')) return;
+        sheld.classList.remove('dk-qrpop');
+    }, true);
+    // 点了浮层里的快速回复（不是展开子菜单的那种）就收起浮层
+    listen(formSheld, 'click', e => {
+        if (!sheld.classList.contains('dk-qrpop')) return;
+        const b = e.target.closest?.('#qr--bar :is(.qr--button, .menu_button, button)');
+        if (b && !b.querySelector(':scope > .qr--button-expander') && b.id !== 'qr--popoutTrigger') later(() => sheld.classList.remove('dk-qrpop'), 120);
+    });
     const fbar = mk('div', { id: 'dk_fbar' }, '<span class="dk-cap" id="dk_ftitle"></span><span class="dk-sp"></span><button type="button" class="dk-btn" id="dk_fexit">Esc 退出专注</button>');
     const fhint = mk('div', { id: 'dk_fhint', className: 'dk-cap' });
     formSheld.append(fhint);
