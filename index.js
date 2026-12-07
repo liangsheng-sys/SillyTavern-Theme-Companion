@@ -416,10 +416,21 @@ async function useTheme(name) {
 // 换了主题：刷新面板、主题设置。TauriTavern 的「按聊天/角色绑定主题」换主题时不触发 #themes 的 change，所以也按名字比对
 let lastTheme;
 function onThemeChange() {
+    // lastTheme 在 APP_READY 才记下：那之前的「变化」是页面加载，不是换主题
+    const switched = lastTheme !== undefined && currentTheme() !== lastTheme;
     lastTheme = currentTheme();
     apply(false);   // 新主题可能固定了白天 / 夜里（apply 里会 syncUi）
     syncThemes(); renderAllOptions(); applyOptions();
     clearLeftoverCss().catch(e => console.warn('[主题伴侣] 清理残留 CSS 失败', e));
+    if (switched) checkApplied(true);
+}
+
+// 同一次换主题会从好几处触发（#themes 的 change、设置更新事件），只核对一次
+let checking = false;
+function checkApplied(justSwitched) {
+    if (checking) return;
+    checking = true;
+    ensureApplied(justSwitched).catch(e => console.warn('[主题伴侣] 核对主题失败', e)).finally(() => { checking = false; });
 }
 
 // 酒馆换主题时，新主题文件里没有 custom_css 这一项（很多只调颜色的主题）就整项跳过，
@@ -450,6 +461,58 @@ async function clearLeftoverCss() {
     else { pu.custom_css = ''; document.getElementById('custom-style')?.replaceChildren(); save(); }
     toastr.info(`「${name}」没有自带 CSS，已清掉上一套主题留下的自订 CSS。`, '主题伴侣');
 }
+// 换到附带的主题后核对：酒馆真的把这套主题的「自订 CSS」套上了没有。
+// 社区反馈（12-06 录屏）：伏案换到纸上访谈，名字换了、自订 CSS 还是伏案的，两套混在一起，只能删掉重装。
+// 酒馆在内存的主题列表里找不到这个名字时（如刚装上还没刷新）会只记名字、什么都不套；主题文件被别的主题的 CSS 覆盖过也是这样子。
+// 换主题的那一刻（justSwitched）：不一致就是没套上；页面加载时：只在自订 CSS 恰好是另一套附带主题的时才算混了（不然可能是用户自己改的）。
+// 修法：主题文件被覆盖了就用附带的原版重存；把这套主题的各项写进酒馆设置，刷新一次（酒馆启动时按设置套颜色和 CSS）。
+let fixing = false;   // 已经在补套、马上刷新
+async function ensureApplied(justSwitched) {
+    if (fixing) return;
+    const name = currentTheme();
+    const fam = families.find(f => f.themes.some(t => t.name === name));
+    if (!fam) return;
+    const t = fam.themes.find(x => x.name === name);
+    const pu = ctx().powerUserSettings;
+    const css = String(pu?.custom_css ?? '');
+    let list = await serverThemes();
+    if (!list.some(x => x.name === name && x.custom_css === css)) { savedThemes = null; list = await serverThemes(); }
+    if (currentTheme() !== name) return;
+    // 只比别的系列（同一系列的变体可能 CSS 一模一样，只差颜色）
+    const ourNames = new Set(families.filter(f => f !== fam).flatMap(f => f.themes.map(x => x.name)));
+    const otherOurs = c => list.some(x => x.name !== name && ourNames.has(x.name) && typeof x.custom_css === 'string' && x.custom_css === c);
+    let want = list.find(x => x.name === name);
+    let repaired = false;
+    // 主题文件里存的是另一套附带主题的 CSS（多半是混着的时候按了「保存主题」「导出主题」，酒馆把当时实际在用的 CSS 存进了这个名字）：
+    // 和附带的原版比，对不上才用原版重存（两份一样时，跟原版一致的那份是好的，坏的是另一份，换到它时再修）
+    if (!want || typeof want.custom_css !== 'string' || otherOurs(want.custom_css)) {
+        try {
+            const ours = JSON.parse(await themeText(t));
+            if (!want || want.custom_css !== ours.custom_css) {
+                if (await saveTheme(t)) { settings().themes[name] = fam.version; save(); repaired = true; savedThemes = null; }
+                want = ours;
+            }
+        } catch (e) { console.warn('[主题伴侣] 读不到附带的主题', name, e); }
+    }
+    // 补套要刷新一次；刷新后（页面加载时的核对）还是没套上就不再刷，免得一直刷下去
+    const key = 'companion:reapplied';
+    const retried = !justSwitched && sessionStorage.getItem(key) === name;
+    if (!justSwitched) sessionStorage.removeItem(key);
+    if (!want || typeof want.custom_css !== 'string' || want.custom_css === css) return;
+    if (!justSwitched && !otherOurs(css) && !repaired) return;
+    console.warn('[主题伴侣] 主题没套上，补套一次', { name, justSwitched, repaired, retried, inServer: list.filter(x => x.name === name).length, inMenu: !!$('#themes option').filter((_, o) => o.value === name).length, cssHead: css.slice(0, 80) });
+    if (retried) {
+        toastr.warning(`「${name}」还是没套上。请到「用户设置 → UI 主题」里换到别的主题再换回来；还不行请把这条提示截图发给作者。`, '主题伴侣', { timeOut: 20000 });
+        return;
+    }
+    sessionStorage.setItem(key, name);
+    fixing = true;
+    for (const [k, v] of Object.entries(want)) if (k !== 'name' && k in pu) pu[k] = v;
+    pu.theme = name;
+    toastr.info('页面马上刷新', `「${name}」刚才没完全套上，已补好`);
+    reloadSoon();
+}
+
 function checkThemeChange() {
     if (currentTheme() !== lastTheme) onThemeChange();
 }
@@ -1927,7 +1990,8 @@ jQuery(() => {
         // 每次都按当前主题重算一遍：开头先套的缓存如果是别的主题的（如 XP 的配色选项，整整一套 CSS），在这里清掉
         applyOptions();
         checkThemes().catch(e => console.warn('[主题伴侣] 检查主题失败', e))
-            .then(() => clearLeftoverCss()).catch(e => console.warn('[主题伴侣] 清理残留 CSS 失败', e));
+            .then(() => clearLeftoverCss()).catch(e => console.warn('[主题伴侣] 清理残留 CSS 失败', e))
+            .then(() => checkApplied(false));
         dailyExtCheck();
     }));
     // 按时间自动：每分钟看一次
