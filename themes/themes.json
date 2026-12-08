@@ -3319,6 +3319,27 @@
                 "note": "模版自带的七套配色。选了默认以外的，「UI 主题」里的颜色选择器就不管用了"
             },
             {
+                "type": "select",
+                "key": "thumb",
+                "attr": "fo-thumb",
+                "label": "滑块",
+                "default": "dumbbell",
+                "choices": [
+                    [
+                        "dumbbell",
+                        "哑铃图：空心圆，拖动时变紫色实心"
+                    ],
+                    [
+                        "square",
+                        "里程碑：黑方块"
+                    ],
+                    [
+                        "mixed",
+                        "散点图：圆、方、三角、菱形、空心圈轮换"
+                    ]
+                ]
+            },
+            {
                 "type": "toggle",
                 "var": "--fo-hero",
                 "label": "开篇扉页",
@@ -3326,6 +3347,15 @@
                 "on": "1",
                 "off": "0",
                 "note": "第一条消息上面的大标题和方块阵"
+            },
+            {
+                "type": "toggle",
+                "var": "--fo-kpi",
+                "label": "进度看板",
+                "default": true,
+                "on": "1",
+                "off": "0",
+                "note": "电脑宽屏时聊天栏右边的华夫格和楼层号"
             },
             {
                 "type": "toggle",
