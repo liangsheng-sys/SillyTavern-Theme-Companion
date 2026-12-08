@@ -3282,14 +3282,14 @@
             },
             {
                 "type": "select",
-                "key": "pal",
-                "attr": "fo-pal",
-                "label": "配色",
+                "key": "palDay",
+                "attr": "fo-pal-day",
+                "label": "白天的配色",
                 "default": "lavender",
                 "choices": [
                     [
                         "lavender",
-                        "薰衣草刊 Lavender Press（默认）"
+                        "薰衣草刊 Lavender Press"
                     ],
                     [
                         "newsprint",
@@ -3316,7 +3316,44 @@
                         "孔版印刷 Riso Pastel"
                     ]
                 ],
-                "note": "模版自带的七套配色。选了默认以外的，「UI 主题」里的颜色选择器就不管用了"
+                "note": "昼夜按主题伴侣的昼夜开关切换。用了薰衣草以外的配色，「UI 主题」里的颜色选择器就不管用了"
+            },
+            {
+                "type": "select",
+                "key": "palNight",
+                "attr": "fo-pal-night",
+                "label": "夜里的配色",
+                "default": "night-edition",
+                "choices": [
+                    [
+                        "lavender",
+                        "薰衣草刊 Lavender Press"
+                    ],
+                    [
+                        "newsprint",
+                        "新闻纸 Newsprint"
+                    ],
+                    [
+                        "night-edition",
+                        "夜版 Night Edition"
+                    ],
+                    [
+                        "gazette-mono",
+                        "黑白公报 Gazette Mono"
+                    ],
+                    [
+                        "swiss-poster",
+                        "瑞士海报 Swiss Poster"
+                    ],
+                    [
+                        "forest-ochre",
+                        "林绿赭石 Forest Ochre"
+                    ],
+                    [
+                        "riso-pastel",
+                        "孔版印刷 Riso Pastel"
+                    ]
+                ]
             },
             {
                 "type": "select",
@@ -3364,6 +3401,15 @@
                 "default": true,
                 "on": "1",
                 "off": "0"
+            },
+            {
+                "type": "toggle",
+                "var": "--fo-frame",
+                "label": "聊天区细框",
+                "default": true,
+                "on": "1",
+                "off": "0",
+                "note": "电脑上聊天区左右和底下一圈墨线"
             }
         ],
         "themes": [
