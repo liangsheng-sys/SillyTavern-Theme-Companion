@@ -3270,5 +3270,81 @@
                 "formerFamily": "写字台"
             }
         ]
+    },
+    {
+        "family": "Folio",
+        "version": "0.1.0",
+        "variantLabel": "变体",
+        "options": [
+            {
+                "type": "head",
+                "label": "外观"
+            },
+            {
+                "type": "select",
+                "key": "pal",
+                "attr": "fo-pal",
+                "label": "配色",
+                "default": "lavender",
+                "choices": [
+                    [
+                        "lavender",
+                        "薰衣草刊 Lavender Press（默认）"
+                    ],
+                    [
+                        "newsprint",
+                        "新闻纸 Newsprint"
+                    ],
+                    [
+                        "night-edition",
+                        "夜版 Night Edition"
+                    ],
+                    [
+                        "gazette-mono",
+                        "黑白公报 Gazette Mono"
+                    ],
+                    [
+                        "swiss-poster",
+                        "瑞士海报 Swiss Poster"
+                    ],
+                    [
+                        "forest-ochre",
+                        "林绿赭石 Forest Ochre"
+                    ],
+                    [
+                        "riso-pastel",
+                        "孔版印刷 Riso Pastel"
+                    ]
+                ],
+                "note": "模版自带的七套配色。选了默认以外的，「UI 主题」里的颜色选择器就不管用了"
+            },
+            {
+                "type": "toggle",
+                "var": "--fo-hero",
+                "label": "开篇扉页",
+                "default": true,
+                "on": "1",
+                "off": "0",
+                "note": "第一条消息上面的大标题和方块阵"
+            },
+            {
+                "type": "toggle",
+                "var": "--fo-panel-bar",
+                "label": "面板顶上的比例条",
+                "default": true,
+                "on": "1",
+                "off": "0"
+            }
+        ],
+        "themes": [
+            {
+                "name": "Folio",
+                "file": "Folio.json",
+                "label": "Folio"
+            }
+        ],
+        "draft": true,
+        "blurb": "交互数据报告：紫色导航带、编号章节、图注小字，世界书和预设排成数据表",
+        "module": "modules/folio.js"
     }
 ]
