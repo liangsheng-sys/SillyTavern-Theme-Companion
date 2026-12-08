@@ -254,12 +254,54 @@ async function themeText(t) {
 const savedNow = new Set();
 async function saveTheme(t) {
     try {
+        // 用户改过酒馆里那份主题的 CSS（如用 CSS 编辑脚本改完点了「更新主题」）：覆盖前先另存一份
+        const prev = (await serverThemes().catch(() => [])).find(x => x.name === t.name);
+        if (prev && await userEdited(prev.custom_css)) await backupTheme(prev, prev.custom_css);
         const r = await fetch('/api/themes/save', { method: 'POST', headers: ctx().getRequestHeaders(), body: await themeText(t) });
         if (r.ok) savedNow.add(t.name);
         return r.ok;
     } catch (e) {
         console.warn('[主题伴侣] 保存主题失败', t.name, e);
         return false;
+    }
+}
+
+// ---------- 用户自己改过的主题 CSS：覆盖前另存备份 ----------
+// themes/known-css.json 是我们发布过的每一版 CSS 的指纹（tools/known-css.mjs 生成）。不在单子里 = 用户改过。
+// 单子读不到时不判断（宁可不备份，也不乱存一堆）
+function cssPrint(css) {   // 和 tools/known-css.mjs 一致
+    const s = String(css).replace(/\r\n/g, '\n').trim();
+    let h = 0x811c9dc5;
+    for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+    return (h >>> 0).toString(16).padStart(8, '0');
+}
+let knownPrints;
+function knownCss() {
+    knownPrints ||= fetch(new URL('themes/known-css.json', HERE), { cache: 'no-cache' })
+        .then(r => (r.ok ? r.json() : null)).then(a => (Array.isArray(a) ? new Set(a) : null)).catch(() => null);
+    return knownPrints;
+}
+async function userEdited(css) {
+    if (typeof css !== 'string' || !css.includes(OUR_CSS_MARK)) return false;   // 不是我们的主题 CSS（空的、别人的）不管
+    const known = await knownCss();
+    return !!known && !known.has(cssPrint(css));
+}
+const BACKUP_TAG = '（我改过的';
+const backedUp = new Set();   // 这次加载里备份过的（同一份不重复存）
+async function backupTheme(base, css) {
+    const print = cssPrint(css);
+    if (backedUp.has(print)) return;
+    const d = new Date();
+    const name = `${String(base.name).split(BACKUP_TAG)[0]}${BACKUP_TAG} ${d.getMonth() + 1}月${d.getDate()}日${d.getHours()}点${String(d.getMinutes()).padStart(2, '0')}）`;
+    try {
+        const r = await fetch('/api/themes/save', { method: 'POST', headers: ctx().getRequestHeaders(), body: JSON.stringify({ ...base, name, custom_css: css }) });
+        if (!r.ok) throw new Error(r.status);
+        backedUp.add(print);
+        toastr.warning(`你改过「${base.name}」的 CSS，更新会把它换成新版，所以先另存了一份「${name}」，刷新后在「用户设置 → UI 主题」里能找到。`
+            + '<br>备份只是留底：主题设置、主题脚本在备份上不生效。想长期保留自己的修改，请写进「扩展 → 主题伴侣 → 主题设置」最下面的「我的补充 CSS」，以后更新不会冲掉。',
+            '主题伴侣：已备份你的修改', { timeOut: 0, extendedTimeOut: 0, closeButton: true, escapeHtml: false });
+    } catch (e) {
+        console.warn('[主题伴侣] 备份用户改过的主题失败', base.name, e);
     }
 }
 
@@ -440,6 +482,7 @@ function checkApplied(justSwitched) {
 const OUR_CSS_MARK = 'mangosagocreamwithpomelo';
 async function clearLeftoverCss() {
     const name = currentTheme();
+    if (String(name).includes(BACKUP_TAG)) return;   // 「我改过的」备份：本来就存着我们的 CSS
     if (!name || !families.length || families.some(f => f.themes.some(t => t.name === name) || (f.retired || []).some(r => r.name === name))) return;
     const pu = ctx().powerUserSettings;
     if (!String(pu?.custom_css || '').includes(OUR_CSS_MARK)) return;
@@ -642,7 +685,12 @@ async function reapplyActive(updatedNow) {
     const mine = (await serverThemes()).find(x => x.name === name);
     // 刚装上的（这次加载里才存进去，酒馆还不认识）：先不记，刷新页面后再比对、套一次
     if (!mine || savedNow.has(name)) return;
-    if (mine.custom_css !== ctx().powerUserSettings?.custom_css) await useTheme(name);
+    const live = ctx().powerUserSettings?.custom_css;
+    if (mine.custom_css !== live) {
+        // 用户在「自订 CSS」框里直接改过（没存进主题文件）：换上新版前也先另存一份
+        if (await userEdited(live)) await backupTheme(mine, live);
+        await useTheme(name);
+    }
     s.applied[name] = ver;
 }
 
