@@ -6,6 +6,132 @@
         "options": [
             {
                 "type": "head",
+                "label": "版式"
+            },
+            {
+                "type": "select",
+                "key": "layout",
+                "attr": "mz-layout",
+                "label": "版式",
+                "default": "feature",
+                "choices": [
+                    [
+                        "feature",
+                        "专题版（2.0）"
+                    ],
+                    [
+                        "classic",
+                        "经典版"
+                    ]
+                ],
+                "note": "经典版 = 2.0 之前的样子，下面「专题版」的各项都不起作用"
+            },
+            {
+                "type": "select",
+                "key": "label",
+                "attr": "mz-label",
+                "label": "问答标签",
+                "default": "qa",
+                "choices": [
+                    [
+                        "qa",
+                        "问 / 答"
+                    ],
+                    [
+                        "name",
+                        "名字栏"
+                    ],
+                    [
+                        "classic",
+                        "经典（头像 + 名字）"
+                    ]
+                ]
+            },
+            {
+                "type": "toggle",
+                "var": "--mz-runhead",
+                "label": "书眉",
+                "default": true,
+                "on": "1",
+                "off": "0",
+                "note": "顶上一行：刊名 · 谁和谁 · 页码"
+            },
+            {
+                "type": "toggle",
+                "var": "--mz-opening",
+                "label": "开篇扉页",
+                "default": true,
+                "on": "1",
+                "off": "0",
+                "note": "第一条消息上面的大标题、导语、署名线"
+            },
+            {
+                "type": "toggle",
+                "var": "--mz-qa-meta",
+                "label": "编号与身份小字",
+                "default": true,
+                "on": "1",
+                "off": "0"
+            },
+            {
+                "type": "toggle",
+                "var": "--mz-folio-line",
+                "label": "页码页脚线",
+                "default": true,
+                "on": "1",
+                "off": "0",
+                "note": "关掉回到「— 4 —」"
+            },
+            {
+                "type": "toggle",
+                "var": "--mz-tbc",
+                "label": "文末「待续」",
+                "default": true,
+                "on": "1",
+                "off": "0"
+            },
+            {
+                "type": "toggle",
+                "var": "--mz-print",
+                "label": "印刷质感",
+                "default": true,
+                "on": "1",
+                "off": "0",
+                "note": "纸灰墨暖、纸面起伏盖在字上、墨往外渗、大字油墨边"
+            },
+            {
+                "type": "toggle",
+                "var": "--mz-plates",
+                "label": "花朵印刷图",
+                "default": true,
+                "on": "1",
+                "off": "0",
+                "note": "扉页右下角和文末；每种纸配自己那张"
+            },
+            {
+                "type": "toggle",
+                "var": "--mz-gloss",
+                "label": "铜版纸反光",
+                "default": true,
+                "on": "1",
+                "off": "0"
+            },
+            {
+                "type": "toggle",
+                "key": "glossFollow",
+                "label": "反光跟着鼠标",
+                "default": true,
+                "note": "只在电脑上、铜版纸时"
+            },
+            {
+                "type": "toggle",
+                "key": "toc",
+                "label": "左侧目录",
+                "default": false,
+                "note": "电脑宽屏才出现：列出你的每一问，点了跳过去"
+            },
+            {
+                "type": "head",
                 "label": "外观"
             },
             {
@@ -19,29 +145,37 @@
                 "key": "paper",
                 "attr": "paper",
                 "type": "select",
-                "label": "昼版纸张",
-                "note": "只在白天（昼版）生效；「原纸」的颜色在可改区 --mz-day-paper 里改",
-                "default": "default",
+                "label": "纸张",
+                "note": "只在白天（昼版）生效。纸纹要装着主题伴侣才有；「原纸」没有纹理，颜色在可改区 --mz-day-paper 里改",
+                "default": "woodfree",
                 "choices": [
                     [
-                        "default",
-                        "原纸（默认）"
+                        "woodfree",
+                        "道林纸（默认）"
                     ],
                     [
-                        "attractive-white",
-                        "Attractive White"
+                        "book",
+                        "书页米白"
                     ],
                     [
-                        "newspaper",
-                        "Newspaper"
+                        "cotton",
+                        "棉纸"
                     ],
                     [
-                        "deep-white",
-                        "Deep White"
+                        "matte",
+                        "哑粉纸"
                     ],
                     [
-                        "cosmic-latte",
-                        "Cosmic Latte"
+                        "coated",
+                        "光面铜版纸"
+                    ],
+                    [
+                        "newsprint",
+                        "新闻纸"
+                    ],
+                    [
+                        "plain",
+                        "原纸（无纹理）"
                     ]
                 ]
             },
