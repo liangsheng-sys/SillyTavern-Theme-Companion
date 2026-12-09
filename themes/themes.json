@@ -54,7 +54,8 @@
                 "default": true,
                 "on": "1",
                 "off": "0",
-                "note": "顶上一行：刊名 · 谁和谁 · 页码"
+                "note": "顶上一行：刊名 · 谁和谁 · 页码",
+                "attr": "mz-runhead"
             },
             {
                 "type": "toggle",
@@ -63,7 +64,8 @@
                 "default": true,
                 "on": "1",
                 "off": "0",
-                "note": "第一条消息上面的大标题、导语、署名线"
+                "note": "第一条消息上面的大标题、导语、署名线",
+                "attr": "mz-opening"
             },
             {
                 "type": "toggle",
@@ -71,7 +73,8 @@
                 "label": "编号与身份小字",
                 "default": true,
                 "on": "1",
-                "off": "0"
+                "off": "0",
+                "attr": "mz-qa-meta"
             },
             {
                 "type": "toggle",
@@ -80,7 +83,8 @@
                 "default": true,
                 "on": "1",
                 "off": "0",
-                "note": "关掉回到「— 4 —」"
+                "note": "关掉回到「— 4 —」",
+                "attr": "mz-folio-line"
             },
             {
                 "type": "toggle",
@@ -88,7 +92,8 @@
                 "label": "文末「待续」",
                 "default": true,
                 "on": "1",
-                "off": "0"
+                "off": "0",
+                "attr": "mz-tbc"
             },
             {
                 "type": "toggle",
@@ -97,7 +102,8 @@
                 "default": true,
                 "on": "1",
                 "off": "0",
-                "note": "纸灰墨暖、纸面起伏盖在字上、墨往外渗、大字油墨边"
+                "note": "纸灰墨暖、纸面起伏盖在字上、墨往外渗、大字油墨边",
+                "attr": "mz-print"
             },
             {
                 "type": "toggle",
@@ -106,7 +112,8 @@
                 "default": true,
                 "on": "1",
                 "off": "0",
-                "note": "扉页右下角和文末；每种纸配自己那张"
+                "note": "扉页右上角和文末；每种纸配自己那张",
+                "attr": "mz-plates"
             },
             {
                 "type": "toggle",
@@ -114,7 +121,8 @@
                 "label": "铜版纸反光",
                 "default": true,
                 "on": "1",
-                "off": "0"
+                "off": "0",
+                "attr": "mz-gloss"
             },
             {
                 "type": "toggle",
@@ -452,7 +460,8 @@
             ]
         ],
         "thumb": "assets/thumbs/mozhi.webp",
-        "preview": "assets/thumbs/mozhi-big.webp"
+        "preview": "assets/thumbs/mozhi-big.webp",
+        "module": "modules/mozhi.js"
     },
     {
         "family": "银盐显影",
