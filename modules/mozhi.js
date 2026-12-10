@@ -196,15 +196,19 @@ export default function mozhi(api) {
         return Number.isFinite(i) ? i : null;
     }
     let curMes = null;
+    function setChatAttr(k, v) {
+        if (chatEl.getAttribute(k) === v) return;
+        if (v == null) chatEl.removeAttribute(k); else chatEl.setAttribute(k, v);
+    }
     function updatePage() {
         const list = chat();
         const i = topMes();
         curMes = i;
         // 写成 #chat 的属性（v2.css 用 attr() 读），不写 html 变量：滚动时只重算 #chat 自己，不重算整页
-        const page = i == null || !list.length ? null : `P.${pad2(i)} / ${pad2(list.length - 1)}`;
-        if (chatEl.getAttribute('data-mz-page') !== page) {
-            if (page == null) chatEl.removeAttribute('data-mz-page'); else chatEl.setAttribute('data-mz-page', page);
-        }
+        // 当前页和总页数分开写（书眉上当前页实墨、「/ 12」淡一级）
+        const none = i == null || !list.length;
+        setChatAttr('data-mz-page', none ? null : `P.${pad2(i)}`);
+        setChatAttr('data-mz-total', none ? null : `/ ${pad2(list.length - 1)}`);
         markToc();
     }
     let scrollT = 0;
@@ -655,6 +659,7 @@ export default function mozhi(api) {
         dead = true;
         clearGloss();
         chatEl.removeAttribute('data-mz-page');
+        chatEl.removeAttribute('data-mz-total');
         mo.disconnect();
         moId.disconnect();
         rootMo.disconnect();

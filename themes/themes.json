@@ -128,7 +128,7 @@
                 "type": "toggle",
                 "key": "glossFollow",
                 "label": "反光跟着鼠标",
-                "default": true,
+                "default": false,
                 "note": "只在电脑上、铜版纸时"
             },
             {
@@ -184,6 +184,22 @@
                     [
                         "plain",
                         "原纸（无纹理）"
+                    ],
+                    [
+                        "attractive-white",
+                        "Attractive White（无纹理）"
+                    ],
+                    [
+                        "newspaper",
+                        "Newspaper（无纹理）"
+                    ],
+                    [
+                        "deep-white",
+                        "Deep White（无纹理）"
+                    ],
+                    [
+                        "cosmic-latte",
+                        "Cosmic Latte（无纹理）"
                     ]
                 ]
             },
@@ -419,6 +435,24 @@
                         "关闭"
                     ]
                 ]
+            },
+            {
+                "type": "select",
+                "key": "dropcap",
+                "label": "首字颜色",
+                "attr": "mz-dropcap",
+                "default": "ink",
+                "choices": [
+                    [
+                        "ink",
+                        "墨色（专题版默认）"
+                    ],
+                    [
+                        "accent",
+                        "强调色（经典版的样子）"
+                    ]
+                ],
+                "note": "只管专题版；经典版一直是强调色"
             },
             {
                 "type": "head",
