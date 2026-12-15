@@ -390,20 +390,50 @@ export default function mozhi(api) {
     const recheck = () => later(() => { syncToc(); syncGloss(); if (panel.classList.contains('is-open')) render(); }, 60);
     on(document, 'change', e => { if (!panel.contains(e.target)) recheck(); }, true);
     // 纸张（data-paper）、版式、昼夜（class）变了
-    const rootMo = new MutationObserver(() => { syncGloss(); if (panel.classList.contains('is-open')) render(); });
-    rootMo.observe(root, { attributes: true, attributeFilter: ['class', 'data-paper', 'data-mz-layout'] });
+    const rootMo = new MutationObserver(() => { syncGloss(); placeBtn(); if (panel.classList.contains('is-open')) render(); });
+    rootMo.observe(root, { attributes: true, attributeFilter: ['class', 'data-paper', 'data-mz-layout', 'data-mz-runhead'] });
 
     // ================================================================
     // 7. 主题设置面板
     // ================================================================
-    const btn = el('div', 'interactable fa-solid fa-book-open fa-fw');
+    // 入口不放进顶栏（混在酒馆图标里认不出来）：电脑上放在顶栏右边外侧、同高；
+    // 两边没空位（手机）就放进书眉，排在页码左边
+    const btn = el('div', 'interactable');
     btn.id = 'mz_cp';
     btn.tabIndex = 0;
     btn.setAttribute('role', 'button');
     btn.title = '纸上访谈 · 主题设置';
     btn.setAttribute('aria-label', '主题设置');
-    holder.append(btn);
+    btn.innerHTML = '<i class="fa-solid fa-palette" aria-hidden="true"></i><span>主题设置</span>';
+    document.body.append(btn);
     made.push(btn);
+    const placeBtn = () => {
+        if (dead) return;
+        const h = holder.getBoundingClientRect();
+        const w = btn.offsetWidth || 96;
+        if (innerWidth - h.right >= w + 24) {
+            btn.classList.remove('is-rh');
+            Object.assign(btn.style, { top: h.top + 'px', left: h.right + 12 + 'px', right: '', height: h.height + 'px' });
+            return;
+        }
+        const s = (document.getElementById('sheld') || holder).getBoundingClientRect();
+        const hasRh = getComputedStyle(root).getPropertyValue('--mz-rh-h') && root.getAttribute('data-mz-runhead') !== 'false' && root.getAttribute('data-mz-layout') !== 'classic';
+        if (!hasRh) {
+            // 没有书眉：贴在聊天栏右上角
+            btn.classList.add('is-rh');
+            Object.assign(btn.style, { top: s.top + 4 + 'px', left: '', right: innerWidth - s.right + 8 + 'px', height: '' });
+            return;
+        }
+        const pageW = parseFloat(getComputedStyle(chatEl, '::before').width) || 0;
+        btn.classList.add('is-rh');
+        Object.assign(btn.style, { top: s.top + 'px', left: '', right: innerWidth - s.right + pageW + 'px', height: getComputedStyle(root).getPropertyValue('--mz-rh-h').trim() || '30px' });
+    };
+    const btnRo = new ResizeObserver(() => placeBtn());
+    btnRo.observe(holder);
+    if (document.getElementById('sheld')) btnRo.observe(document.getElementById('sheld'));
+    on(window, 'resize', () => placeBtn());
+    later(placeBtn, 0);
+    later(placeBtn, 800);
 
     const scrim = el('div');
     scrim.id = 'mz_scrim';
@@ -665,6 +695,7 @@ export default function mozhi(api) {
         rootMo.disconnect();
         lpo.disconnect();
         ro.disconnect();
+        btnRo.disconnect();
         offs.forEach(f => f());
         timers.forEach(t => clearTimeout(t));
         if (glossRaf) cancelAnimationFrame(glossRaf);
