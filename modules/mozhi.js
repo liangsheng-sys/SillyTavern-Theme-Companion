@@ -407,15 +407,34 @@ export default function mozhi(api) {
     btn.innerHTML = '<i class="fa-solid fa-palette" aria-hidden="true"></i><span>主题设置</span>';
     document.body.append(btn);
     made.push(btn);
+    // 官方扩展 Chat Top Bar 在聊天上面插一条 #extensionTopBar：有它就让它当书眉（我们的书眉不画），
+    // 手机上入口按钮也放进那一条
+    const tibBar = () => document.getElementById('extensionTopBar');
+    const syncTib = () => {
+        const has = !!tibBar();
+        if (root.hasAttribute('data-mz-tib') !== has) root.toggleAttribute('data-mz-tib', has);
+        placeBtn();
+    };
+    const toBody = () => { if (btn.parentElement !== document.body) document.body.append(btn); btn.classList.remove('is-tib'); };
     const placeBtn = () => {
         if (dead) return;
         const h = holder.getBoundingClientRect();
         const w = btn.offsetWidth || 96;
         if (innerWidth - h.right >= w + 24) {
+            toBody();
             btn.classList.remove('is-rh');
-            Object.assign(btn.style, { top: h.top + 'px', left: h.right + 12 + 'px', right: '', height: h.height + 'px' });
+            Object.assign(btn.style, { top: h.top + 'px', left: h.right + 'px', right: '', height: h.height + 'px' });
             return;
         }
+        const tib = tibBar();
+        if (tib) {
+            if (btn.parentElement !== tib) tib.insertBefore(btn, tib.querySelector('.right_menu_button') || null);
+            btn.classList.remove('is-rh');
+            btn.classList.add('is-tib');
+            Object.assign(btn.style, { top: '', left: '', right: '', height: '' });
+            return;
+        }
+        toBody();
         const s = (document.getElementById('sheld') || holder).getBoundingClientRect();
         const hasRh = getComputedStyle(root).getPropertyValue('--mz-rh-h') && root.getAttribute('data-mz-runhead') !== 'false' && root.getAttribute('data-mz-layout') !== 'classic';
         if (!hasRh) {
@@ -432,8 +451,10 @@ export default function mozhi(api) {
     btnRo.observe(holder);
     if (document.getElementById('sheld')) btnRo.observe(document.getElementById('sheld'));
     on(window, 'resize', () => placeBtn());
-    later(placeBtn, 0);
-    later(placeBtn, 800);
+    const tibMo = new MutationObserver(() => syncTib());
+    if (document.getElementById('sheld')) tibMo.observe(document.getElementById('sheld'), { childList: true });
+    later(syncTib, 0);
+    later(syncTib, 800);
 
     const scrim = el('div');
     scrim.id = 'mz_scrim';
@@ -696,6 +717,8 @@ export default function mozhi(api) {
         lpo.disconnect();
         ro.disconnect();
         btnRo.disconnect();
+        tibMo.disconnect();
+        root.removeAttribute('data-mz-tib');
         offs.forEach(f => f());
         timers.forEach(t => clearTimeout(t));
         if (glossRaf) cancelAnimationFrame(glossRaf);
