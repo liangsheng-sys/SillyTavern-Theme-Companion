@@ -308,8 +308,13 @@ async function backupTheme(base, css) {
 // 读酒馆里已存的主题（接口顺带返回整份设置，比较重，一次加载最多读一次）
 let savedThemes;
 function serverThemes() {
+    // 读失败就报错（不当成「一个主题都没有」，不然会误以为主题被删了），下次重新读
     savedThemes ||= fetch('/api/settings/get', { method: 'POST', headers: ctx().getRequestHeaders(), body: '{}' })
-        .then(r => r.json()).then(d => d.themes || []);
+        .then(r => r.json()).then(d => {
+            if (!Array.isArray(d?.themes)) throw new Error('读不到主题列表');
+            return d.themes;
+        })
+        .catch(e => { savedThemes = null; throw e; });
     return savedThemes;
 }
 
@@ -522,22 +527,27 @@ async function ensureApplied(justSwitched) {
     let list = await serverThemes();
     if (!list.some(x => x.name === name && x.custom_css === css)) { savedThemes = null; list = await serverThemes(); }
     if (currentTheme() !== name) return;
+    let want = list.find(x => x.name === name);
+    // 主题文件不在了 = 用户删掉了：不替用户装回来（社区反馈 12-15：删了又自己补回来、每次启动都强制套上）
+    if (!want) { await leaveDeleted(name, list); return; }
     // 只比别的系列（同一系列的变体可能 CSS 一模一样，只差颜色）
     const ourNames = new Set(families.filter(f => f !== fam).flatMap(f => f.themes.map(x => x.name)));
     const otherOurs = c => list.some(x => x.name !== name && ourNames.has(x.name) && typeof x.custom_css === 'string' && x.custom_css === c);
-    let want = list.find(x => x.name === name);
     let repaired = false;
     // 主题文件里存的是另一套附带主题的 CSS（多半是混着的时候按了「保存主题」「导出主题」，酒馆把当时实际在用的 CSS 存进了这个名字）：
     // 和附带的原版比，对不上才用原版重存（两份一样时，跟原版一致的那份是好的，坏的是另一份，换到它时再修）
-    if (!want || typeof want.custom_css !== 'string' || otherOurs(want.custom_css)) {
+    if (typeof want.custom_css !== 'string' || otherOurs(want.custom_css)) {
         try {
             const ours = JSON.parse(await themeText(t));
-            if (!want || want.custom_css !== ours.custom_css) {
+            if (currentTheme() !== name) return;   // 等的工夫里换了主题：不动
+            if (want.custom_css !== ours.custom_css) {
                 if (await saveTheme(t)) { settings().themes[name] = fam.version; save(); repaired = true; savedThemes = null; }
                 want = ours;
             }
         } catch (e) { console.warn('[主题伴侣] 读不到附带的主题', name, e); }
     }
+    // 下面要改酒馆设置、刷新：期间换了主题或改了自订 CSS，就按用户现在的来，不再补套
+    if (currentTheme() !== name || String(pu?.custom_css ?? '') !== css) return;
     // 补套要刷新一次；刷新后（页面加载时的核对）还是没套上就不再刷，免得一直刷下去
     const key = 'companion:reapplied';
     const retried = !justSwitched && sessionStorage.getItem(key) === name;
@@ -555,6 +565,29 @@ async function ensureApplied(justSwitched) {
     pu.theme = name;
     toastr.info('页面马上刷新', `「${name}」刚才没完全套上，已补好`);
     reloadSoon();
+}
+
+// 酒馆设置里记的当前主题是附带的、但主题文件已经删了（如：删完没等设置存上就刷新了、在文件夹里删的、
+// 用本扩展删过以后酒馆内存里的主题列表还有它，又在酒馆里删别的主题时被换了过去）。
+// 酒馆启动时照样套设置里存的那份 CSS，看起来就像「删不掉、每次启动都强制套上」。
+// 照酒馆自己删主题时的做法：换成列表里第一个主题（它没带 CSS 的话，clearLeftoverCss 会清掉我们留下的）；一个主题都没有就直接清。
+const leftDeleted = new Set();
+async function leaveDeleted(name, list) {
+    if (leftDeleted.has(name)) return;
+    leftDeleted.add(name);
+    const next = list[0]?.name;
+    console.warn('[主题伴侣] 当前主题的文件已经删了，不再装回', { name, next });
+    if (next) {
+        await useTheme(next);
+        toastr.info(`「${name}」已经删掉了，换成了「${next}」。想用别的主题，到「用户设置 → UI 主题」里选。`, '主题伴侣', { timeOut: 12000 });
+        return;
+    }
+    const pu = ctx().powerUserSettings;
+    if (!String(pu?.custom_css || '').includes(OUR_CSS_MARK)) return;
+    const box = $('#customCSS');
+    if (box.length) box.val('').trigger('input');
+    else { pu.custom_css = ''; document.getElementById('custom-style')?.replaceChildren(); save(); }
+    toastr.info(`「${name}」已经删掉了，已清掉它留下的自订 CSS。`, '主题伴侣', { timeOut: 12000 });
 }
 
 function checkThemeChange() {
@@ -685,10 +718,12 @@ async function reapplyActive(updatedNow) {
     const mine = (await serverThemes()).find(x => x.name === name);
     // 刚装上的（这次加载里才存进去，酒馆还不认识）：先不记，刷新页面后再比对、套一次
     if (!mine || savedNow.has(name)) return;
+    if (currentTheme() !== name) return;   // 读列表的工夫里用户换了主题：不把它换回去
     const live = ctx().powerUserSettings?.custom_css;
     if (mine.custom_css !== live) {
         // 用户在「自订 CSS」框里直接改过（没存进主题文件）：换上新版前也先另存一份
         if (await userEdited(live)) await backupTheme(mine, live);
+        if (currentTheme() !== name) return;
         await useTheme(name);
     }
     s.applied[name] = ver;
