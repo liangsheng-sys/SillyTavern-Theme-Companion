@@ -1,7 +1,7 @@
 [
     {
         "family": "纸上访谈",
-        "version": "2.0.0",
+        "version": "2.0.1",
         "variantLabel": "变体",
         "options": [
             {
@@ -135,7 +135,7 @@
                 "type": "toggle",
                 "key": "toc",
                 "label": "左侧目录",
-                "default": false,
+                "default": true,
                 "note": "电脑宽屏才出现：列出你的每一问，点了跳过去"
             },
             {
