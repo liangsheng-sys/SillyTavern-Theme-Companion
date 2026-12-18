@@ -90,6 +90,23 @@
         "data": true,
         "button": true
       }
+    },
+    {
+      "type": "script",
+      "enabled": false,
+      "name": "小部件 · 酒馆年报",
+      "id": "8aebd2db-f438-59b9-a8fc-afdec9a78170",
+      "content": "// 主题伴侣的小部件，单独当酒馆助手脚本用。代码从 GitHub 载入，作者更新后自动跟上（最多晚半天）。\n// 选项：点输入框左边的魔杖 →「小部件设置」（也可以直接改下面的「脚本变量」）。和主题伴侣同时装着时不会重复：伴侣里开着同一个小部件就让给伴侣。\nconst SRC = 'https://testingcf.jsdelivr.net/gh/liangsheng-sys/SillyTavern-Theme-Companion@main/widgets/standalone.js';\nconst where = { type: 'script', script_id: getScriptId() };\nconst store = { get: () => getVariables(where), set: d => replaceVariables(d, where) };\nlet stop = null, gone = false;\n$(async () => {\n  try {\n    // 在酒馆主页面里载入（小部件要操作的是主页面，不是脚本自己的小窗口）\n    const load = window.parent.Function('u', 'return import(u)');\n    const s = await (await load(SRC)).default({ id: 'wrapped', store });\n    if (gone) s(); else stop = s;\n  } catch (e) {\n    console.error('[小部件] 载入失败', e);\n    toastr.error(String(e?.message || e), '小部件载入失败');\n  }\n});\n$(window).on('pagehide', () => { gone = true; stop?.(); });\n",
+      "info": "魔杖菜单多一项「酒馆年报」（也能打字 /wrapped）。点开是一叠竖着翻的卡片：这一年来了几天、发了多少消息、最常聊的角色、几点最爱上线……每张都能存成图片。只在你的浏览器里算，不上传；「请角色写一段回忆」要你点了才会用 API。\n（来自「正在播放」主题。套着它又装了主题伴侣时，主题自带的那份优先，这个脚本自动让开。）\n\n来源：SillyTavern-Theme-Companion（主题伴侣）https://github.com/liangsheng-sys/SillyTavern-Theme-Companion",
+      "button": {
+        "enabled": false,
+        "buttons": []
+      },
+      "data": {},
+      "export_with": {
+        "data": true,
+        "button": true
+      }
     }
   ]
 }

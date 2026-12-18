@@ -1,0 +1,706 @@
+/* ================================================================
+ * 酒馆年报（wrapped.js 画的那叠竖卡）
+ * 电脑：屏幕中间一张 9:16 的卡，两边压暗；手机：整屏
+ * 第一张和读取中用面板底色 + 强调色波形；其余每张卡一种封面色（--np-cover-N 或角色头像的颜色），白字
+ * 字号都按卡片宽度（cqw）算，卡多大字多大
+ *
+ * 唯一一份：正在播放主题的 base.css 把它 include 进主题（颜色字体用主题的 --np-* 变量）；
+ * 主题伴侣「小部件」客串时 wrapped.js 第一次打开才 fetch 它，再在 #np_wrap.npw-guest 上给 --np-* 一套默认值（见 wrapped.js 的 GUEST_CSS）
+ * ================================================================ */
+#np_wrap {
+    position: fixed;
+    inset: 0;
+    z-index: 10050;
+    display: grid;
+    place-items: center;
+    background: color-mix(in srgb, var(--np-base) 86%, transparent);
+    backdrop-filter: blur(14px);
+    font-family: var(--np-font);
+}
+
+#np_wrap .npw-stage {
+    position: relative;
+    height: min(calc(100dvh - 72px), 900px);
+    aspect-ratio: 9 / 16;
+    max-width: calc(100vw - 32px);
+}
+
+/* 卡片下面一行操作提示 */
+#np_wrap .npw-stage::after {
+    content: '← → 翻页 · Esc 关掉';
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc(100% + 12px);
+    text-align: center;
+    font-size: 12px;
+    color: var(--np-sub);
+}
+
+#np_wrap .npw-card {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: 14px;
+    container-type: size;
+    background: var(--npw-bg);
+    color: var(--np-on-art);
+    --npw-ink: var(--np-on-art);
+    outline: none;
+    box-shadow: 0 24px 80px rgba(0, 0, 0, .6);
+    transition: background-color .5s var(--np-ease);
+}
+
+#np_wrap .npw-card[data-tone="base"] {
+    background: var(--np-panel);
+    color: var(--np-text);
+    --npw-ink: var(--np-accent);
+}
+
+/* 顶上的进度格：一张卡一格 */
+#np_wrap .npw-bars {
+    position: absolute;
+    z-index: 2;
+    top: 12px;
+    left: 14px;
+    right: 14px;
+    display: flex;
+    gap: 4px;
+}
+
+#np_wrap .npw-bars i {
+    flex: 1;
+    height: 3px;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--np-on-art) 28%, transparent);
+}
+
+#np_wrap .npw-bars i:is(.npw-done, .npw-now) {
+    background: var(--np-on-art);
+}
+
+#np_wrap .npw-close {
+    position: absolute;
+    z-index: 3;
+    top: 24px;
+    right: 12px;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--np-on-art);
+    outline: none;
+    box-shadow: none;
+    cursor: pointer;
+}
+
+#np_wrap .npw-close::before {
+    content: '';
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: currentColor;
+    -webkit-mask: var(--np-u-x) center / 22px no-repeat;
+    mask: var(--np-u-x) center / 22px no-repeat;
+}
+
+/* 存图：关闭键左边 */
+#np_wrap .npw-save {
+    position: absolute;
+    z-index: 3;
+    top: 24px;
+    right: 52px;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--np-on-art);
+    outline: none;
+    box-shadow: none;
+    cursor: pointer;
+}
+
+#np_wrap .npw-save::before {
+    content: '';
+    display: block;
+    width: 100%;
+    height: 100%;
+    background: currentColor;
+    -webkit-mask: var(--np-u-download) center / 22px no-repeat;
+    mask: var(--np-u-download) center / 22px no-repeat;
+}
+
+#np_wrap .npw-save:disabled {
+    opacity: .5;
+    cursor: progress;
+}
+
+#np_wrap .npw-save:hover {
+    background: color-mix(in srgb, var(--np-on-art) 14%, transparent);
+}
+
+#np_wrap .npw-close:hover {
+    background: color-mix(in srgb, var(--np-on-art) 14%, transparent);
+}
+
+#np_wrap :is(.npw-close, .npw-save, .npw-btn):focus-visible {
+    outline: 2px solid var(--np-on-art);
+    outline-offset: 2px;
+}
+
+/* 点左边三分之一回上一张，点右边翻下一张；读完数据才出现（免得挡住「取消」） */
+#np_wrap .npw-tap {
+    position: absolute;
+    z-index: 1;
+    top: 64px;
+    bottom: 0;
+    cursor: pointer;
+    display: none;
+}
+
+#np_wrap .npw-ready .npw-tap {
+    display: block;
+}
+
+#np_wrap .npw-prev {
+    left: 0;
+    width: 34%;
+}
+
+#np_wrap .npw-next {
+    right: 0;
+    width: 66%;
+}
+
+/* ---------- 卡片里的字 ---------- */
+#np_wrap :is(.npw-body, .npw-load) {
+    display: flex;
+    flex-direction: column;
+    gap: 3.2cqw;
+    padding: calc(64px + 4cqw) 9cqw 0;
+}
+
+#np_wrap .npw-k {
+    font-size: max(12px, 3.6cqw);
+    font-weight: 700;
+    letter-spacing: .08em;
+}
+
+#np_wrap .npw-year {
+    font: 900 31cqw/.86 var(--np-font);
+    letter-spacing: -.04em;
+    margin-left: -.05em;
+}
+
+#np_wrap .npw-num {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0 2cqw;
+    font: 900 21cqw/.95 var(--np-font);
+    letter-spacing: -.035em;
+    font-variant-numeric: tabular-nums;
+    margin-left: -.04em;
+}
+
+#np_wrap .npw-num small {
+    color: inherit;
+    opacity: 1;
+    font-size: 7cqw;
+    font-weight: 800;
+    letter-spacing: 0;
+}
+
+#np_wrap .npw-lead {
+    margin: 0;
+    font-size: max(15px, 6cqw);
+    font-weight: 700;
+    line-height: 1.4;
+    text-wrap: balance;
+}
+
+#np_wrap .npw-lead b {
+    font-weight: 900;
+}
+
+/* 分句尽量整句换行 */
+#np_wrap .npw-lead > span {
+    display: inline-block;
+}
+
+#np_wrap .npw-sub {
+    margin: 0;
+    font-size: max(12px, 3.7cqw);
+    line-height: 1.6;
+    font-weight: 500;
+}
+
+/* ---------- 波形 ---------- */
+#np_wrap .npw-wave {
+    margin-top: auto;
+    height: 34cqh;
+    display: flex;
+    flex-direction: column;
+    gap: 2cqw;
+    padding: 0 9cqw 8cqw;
+}
+
+#np_wrap .npw-wave canvas {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    display: block;
+}
+
+#np_wrap .npw-note {
+    font-size: max(12px, 3.5cqw);
+    font-weight: 700;
+    /* 名字不从中间断开 */
+    word-break: keep-all;
+}
+
+/* ---------- 读取中 ---------- */
+#np_wrap .npw-prog {
+    height: 4px;
+    border-radius: 2px;
+    margin-top: 4cqw;
+    background: color-mix(in srgb, var(--np-text) 18%, transparent);
+    overflow: hidden;
+}
+
+#np_wrap .npw-prog i {
+    display: block;
+    width: 0;
+    height: 100%;
+    background: var(--np-accent);
+    transition: width .2s;
+}
+
+#np_wrap .npw-count {
+    font-variant-numeric: tabular-nums;
+}
+
+#np_wrap .npw-btn {
+    align-self: flex-start;
+    margin-top: 2cqw;
+    padding: 8px 22px;
+    border: 1px solid currentColor;
+    border-radius: 999px;
+    background: transparent;
+    color: inherit;
+    font: 700 14px/1.2 var(--np-font);
+    cursor: pointer;
+}
+
+#np_wrap .npw-btn:hover {
+    background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+/* ---------- 入场：字一行行浮上来 ---------- */
+@keyframes npw-up {
+    from { opacity: 0; transform: translateY(2.5cqh); }
+}
+
+#np_wrap .npw-in .npw-body > * {
+    animation: npw-up .55s var(--np-ease) backwards;
+}
+
+#np_wrap .npw-in .npw-body > :nth-child(2) { animation-delay: .08s; }
+#np_wrap .npw-in .npw-body > :nth-child(3) { animation-delay: .22s; }
+#np_wrap .npw-in .npw-body > :nth-child(4) { animation-delay: .34s; }
+#np_wrap .npw-in .npw-note { animation: npw-up .5s var(--np-ease) .9s backwards; }
+
+@media (prefers-reduced-motion: reduce) {
+    #np_wrap .npw-busy {
+        animation: none;
+    }
+
+    #np_wrap .npw-in :is(.npw-body > *, .npw-note) {
+        animation: none;
+    }
+}
+
+body.reduced-motion #np_wrap .npw-in :is(.npw-body > *, .npw-note) {
+    animation: none;
+}
+
+/* ---------- 手机：整屏 ---------- */
+@media (max-width: 1000px) and (orientation: portrait), (max-width: 600px) {
+    #np_wrap .npw-stage {
+        height: 100dvh;
+        width: 100vw;
+        max-width: none;
+        aspect-ratio: auto;
+    }
+
+    #np_wrap .npw-stage::after {
+        content: none;
+    }
+
+    #np_wrap .npw-card {
+        border-radius: 0;
+        box-shadow: none;
+    }
+
+    #np_wrap .npw-bars {
+        top: calc(10px + env(safe-area-inset-top, 0px));
+    }
+
+    #np_wrap .npw-close {
+        top: calc(22px + env(safe-area-inset-top, 0px));
+    }
+}
+
+/* ---------- 卡片里能点的东西（猜一猜、看原文）：字那一层在点按区上面，但只有按钮接点击 ---------- */
+#np_wrap .npw-body {
+    position: relative;
+    z-index: 2;
+    pointer-events: none;
+}
+
+#np_wrap .npw-body :is(button, .npw-quote, .npw-pre) {
+    pointer-events: auto;
+}
+
+/* ---------- 封面 ---------- */
+#np_wrap .npw-cv {
+    display: block;
+    flex: none;
+    aspect-ratio: 1;
+    overflow: hidden;
+    border-radius: 4px;
+    background: color-mix(in srgb, currentColor 12%, transparent);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, .3);
+}
+
+#np_wrap .npw-cv > * {
+    width: 100%;
+    height: 100%;
+    display: block;
+    object-fit: cover;
+    object-position: 50% 18%;
+}
+
+/* 默认头像的首字封面（wrapped-art.js 的 coverHTML 画 .np-gen）：主题 base.css 里也有一份通用的，客串时只有这里 */
+#np_wrap .npw-cv > .np-gen {
+    display: grid;
+    place-items: center;
+    background: var(--np-gen);
+    color: var(--np-on-art);
+    container-type: size;
+    user-select: none;
+}
+
+#np_wrap .npw-cv > .np-gen > b {
+    font: 800 52cqmin/1 var(--np-font);
+}
+
+/* ---------- 猜一猜 ---------- */
+#np_wrap .npw-q {
+    font-size: max(18px, 7.4cqw);
+    line-height: 1.3;
+}
+
+#np_wrap .npw-picks {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4cqw;
+    margin-top: 3cqw;
+}
+
+#np_wrap .npw-pick {
+    display: flex;
+    flex-direction: column;
+    gap: 2.4cqw;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: 700 max(12px, 3.8cqw)/1.3 var(--np-font);
+    text-align: left;
+    cursor: pointer;
+    transition: opacity .3s, transform .3s var(--np-ease);
+}
+
+#np_wrap .npw-pick span {
+    overflow-wrap: anywhere;
+}
+
+#np_wrap .npw-pick:hover .npw-cv {
+    transform: translateY(-2px);
+}
+
+#np_wrap .npw-pick .npw-cv {
+    transition: transform .2s var(--np-ease), outline-color .3s;
+    outline: 3px solid transparent;
+    outline-offset: 3px;
+}
+
+#np_wrap .npw-pick.npw-right .npw-cv {
+    outline-color: var(--np-accent);
+}
+
+#np_wrap .npw-pick.npw-right span {
+    color: var(--np-accent);
+}
+
+#np_wrap .npw-pick.npw-wrong {
+    opacity: .35;
+}
+
+#np_wrap .npw-pick:focus-visible .npw-cv {
+    outline-color: var(--np-text);
+}
+
+#np_wrap .npw-answer {
+    margin-top: 3cqw;
+    font-size: max(14px, 4.6cqw);
+    color: var(--np-text);
+}
+
+#np_wrap .npw-answer.npw-pop {
+    animation: npw-up .45s var(--np-ease) backwards;
+}
+
+/* ---------- 年度前五 ---------- */
+#np_wrap .npw-top {
+    list-style: none;
+    margin: 2cqw 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3cqw;
+}
+
+#np_wrap .npw-top li {
+    display: flex;
+    align-items: center;
+    gap: 3.4cqw;
+}
+
+#np_wrap .npw-top li > b {
+    width: 6cqw;
+    flex: none;
+    font: 900 6cqw/1 var(--np-font);
+    font-variant-numeric: tabular-nums;
+}
+
+#np_wrap .npw-top .npw-cv {
+    width: 12cqw;
+}
+
+#np_wrap .npw-top .npw-cv-l {
+    width: 22cqw;
+}
+
+#np_wrap .npw-top li > span {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+#np_wrap .npw-top em {
+    font: 800 max(14px, 4.8cqw)/1.25 var(--np-font);
+    font-style: normal;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#np_wrap .npw-top li:first-child em {
+    font-size: max(18px, 7cqw);
+    white-space: normal;
+}
+
+#np_wrap .npw-top small {
+    font-size: max(12px, 3.4cqw);
+    font-weight: 500;
+    color: inherit;
+    opacity: 1;
+}
+
+/* ---------- 时段人格 ---------- */
+#np_wrap .npw-name {
+    font: 900 13cqw/1.05 var(--np-font);
+    letter-spacing: -.02em;
+}
+
+#np_wrap .npw-dial {
+    margin-top: auto;
+    height: 46cqh;
+    padding: 0 6cqw 6cqw;
+    display: flex;
+}
+
+#np_wrap .npw-dial canvas {
+    flex: 1;
+    min-width: 0;
+    display: block;
+}
+
+/* ---------- 最纠结的一句 ---------- */
+#np_wrap .npw-quote {
+    margin: 1cqw 0 0;
+    padding: 3cqw 4cqw;
+    border-left: 3px solid currentColor;
+    border-radius: 0 6px 6px 0;
+    background: color-mix(in srgb, var(--np-base) 22%, transparent);
+    font-size: max(13px, 4cqw);
+    line-height: 1.65;
+    white-space: pre-wrap;
+    max-height: 30cqh;
+    overflow: auto;
+    animation: npw-up .4s var(--np-ease) backwards;
+}
+
+/* ---------- 角色写回忆 ---------- */
+#np_wrap .npw-mem {
+    display: flex;
+    flex-direction: column;
+    gap: 3cqw;
+    margin-top: 2cqw;
+}
+
+#np_wrap .npw-pre {
+    margin: 0;
+    padding: 3cqw 4cqw;
+    max-height: 34cqh;
+    overflow: auto;
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--np-base) 30%, transparent);
+    color: inherit;
+    font: 500 max(12px, 3.4cqw)/1.6 var(--np-font);
+    white-space: pre-wrap;
+}
+
+#np_wrap .npw-btns {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3cqw;
+}
+
+#np_wrap .npw-btns .npw-btn {
+    margin-top: 0;
+}
+
+#np_wrap .npw-memo {
+    max-height: 44cqh;
+}
+
+#np_wrap .npw-busy {
+    animation: npw-breathe 1.4s ease-in-out infinite;
+}
+
+@keyframes npw-breathe {
+    50% { opacity: .55; }
+}
+
+/* ---------- 今年的第一句话 ---------- */
+#np_wrap .npw-date {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0 3cqw;
+    font: 900 16cqw/1 var(--np-font);
+    letter-spacing: -.03em;
+}
+
+#np_wrap .npw-date small {
+    font-size: 7cqw;
+    font-weight: 800;
+    letter-spacing: 0;
+    color: inherit;
+    font-variant-numeric: tabular-nums;
+}
+
+#np_wrap .npw-who {
+    display: flex;
+    align-items: center;
+    gap: 4cqw;
+    margin-top: 3cqw;
+}
+
+#np_wrap .npw-who .npw-cv {
+    width: 26cqw;
+}
+
+/* ---------- 收尾 ---------- */
+#np_wrap .npw-sum {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4cqw 5cqw;
+    margin-bottom: 3cqw;
+}
+
+#np_wrap .npw-sum div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 1.2cqw;
+}
+
+#np_wrap .npw-sum small {
+    width: 100%;
+    font-size: max(12px, 3.4cqw);
+    font-weight: 700;
+    color: var(--np-sub);
+}
+
+#np_wrap .npw-sum b {
+    font: 900 9cqw/1.05 var(--np-font);
+    letter-spacing: -.02em;
+    font-variant-numeric: tabular-nums;
+}
+
+#np_wrap .npw-sum b.npw-sm {
+    font-size: 6.4cqw;
+    letter-spacing: 0;
+}
+
+#np_wrap .npw-sum i {
+    font-style: normal;
+    font-weight: 700;
+    font-size: max(12px, 3.8cqw);
+}
+
+#np_wrap .npw-mini {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    gap: 4cqw;
+}
+
+#np_wrap .npw-mini li {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1.6cqw;
+    font: 700 max(12px, 3.6cqw)/1.3 var(--np-font);
+}
+
+#np_wrap .npw-mini .npw-cv {
+    width: 100%;
+}
+
+#np_wrap .npw-mini li span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#np_wrap .npw-mini li > span:last-child > b {
+    color: var(--np-accent);
+}
+
+#np_wrap .npw-sign {
+    margin-top: 2cqw;
+    color: var(--np-sub);
+}

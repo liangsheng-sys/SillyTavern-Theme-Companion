@@ -959,7 +959,7 @@
     },
     {
         "family": "粗野指北",
-        "version": "1.0.10",
+        "version": "1.1.0",
         "variantLabel": "变体",
         "options": [
             {
@@ -1096,6 +1096,35 @@
                 "label": "手机版面"
             },
             {
+                "key": "mlayout",
+                "type": "select",
+                "label": "手机版式",
+                "note": "只影响手机。小说式：拱窗头像缩小放在名字前，正文左右顶格；访谈式：头像单独占一栏",
+                "choices": [
+                    {
+                        "value": "novel",
+                        "label": "小说式（左右顶格）"
+                    },
+                    {
+                        "value": "interview",
+                        "label": "访谈式（头像一栏）",
+                        "css": "@media screen and (max-width: 1000px) { html:root:root { --ds-m-novel: 0; } }"
+                    }
+                ]
+            },
+            {
+                "key": "mside",
+                "type": "number",
+                "var": "--ds-m-side",
+                "label": "手机正文两边留白（像素）",
+                "note": "只对手机的小说式生效，从屏幕边量起（开着「聊天栏两边露出墙缝」时墙缝占 12px，所以实际最小约 16）。访谈式用下面两个「离屏幕」的距离",
+                "default": 20,
+                "min": 4,
+                "max": 48,
+                "step": 2,
+                "unit": "px"
+            },
+            {
                 "type": "toggle",
                 "var": "--ds-m-wall",
                 "label": "聊天栏两边露出墙缝",
@@ -1106,7 +1135,7 @@
             {
                 "type": "number",
                 "var": "--ds-m-avatar-left",
-                "label": "头像离屏幕左边",
+                "label": "访谈式：头像离屏幕左边",
                 "default": 22,
                 "min": 4,
                 "max": 48,
@@ -1116,7 +1145,7 @@
             {
                 "type": "number",
                 "var": "--ds-m-text-right",
-                "label": "正文离屏幕右边",
+                "label": "访谈式：正文离屏幕右边",
                 "default": 22,
                 "min": 4,
                 "max": 48,
@@ -1970,7 +1999,7 @@
     },
     {
         "family": "正在播放",
-        "version": "1.0.0",
+        "version": "1.0.1",
         "variantLabel": "变体",
         "options": [],
         "themes": [

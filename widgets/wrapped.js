@@ -1,7 +1,13 @@
 /*
- * 酒馆年报：把一年的聊天整理成一叠竖着翻的卡片
- * 由 companion.js 在点「年报」时按需载入（扩展里是 modules/nowplaying-wrapped.js）
+ * 酒馆年报（来自「正在播放」）· 主题伴侣「小部件」：把一年的聊天整理成一叠竖着翻的卡片
+ * 一份代码两种用法：
+ * 1. 命名导出 open(helpers) / close()：正在播放主题（themes/nowplaying/companion.js）在资料库标题栏点「年报」时 import 这个文件来调，
+ *    不客串：样子是主题 CSS 里 include 的 wrapped.css，颜色字体用主题的 --np-* 变量；helpers 是主题的 createArt()（wrapped-art.js）
+ * 2. 默认导出 mount(api)：客串（套别的主题或不套主题）。常驻的只有魔杖菜单一项「酒馆年报」+ 斜杠命令 /wrapped；
+ *    点了才 fetch wrapped.css、载字体、读聊天。配色是正在播放的默认样子（深色底、封面色卡片），写在 #np_wrap.npw-guest 上（GUEST_CSS），
+ *    不靠外面主题的变量；关掉时浮层、样式、字体、按键监听一起拿掉
  *
+
  * 数据：只在浏览器里算，用酒馆自己的接口读聊天记录，不上传、不改任何东西。
  *   1. 每个角色列一遍聊天文件（/api/characters/chats，顺带拿到最后一条消息的时间、条数、大小）
  *      最后一条消息在今年之前的文件直接跳过
@@ -909,7 +915,7 @@ async function renderShare(spec, year, art) {
         g.restore();
     }
     g.textBaseline = 'alphabetic';
-    say(`正在播放 · 酒馆年报 ${year}`, 32, 700, P, foot, sub);
+    say(`${sign}${year}`, 32, 700, P, foot, sub);
     return cv;
 }
 
@@ -944,7 +950,7 @@ async function renderAll(specs, year, art) {
         g.font = `700 30px ${getComputedStyle(probe).fontFamily}`;
         g.textAlign = 'center';
         g.textBaseline = 'middle';
-        g.fillText(`正在播放 · 酒馆年报 ${year}`, x + CW / 2, y + CH / 2);
+        g.fillText(`${sign}${year}`, x + CW / 2, y + CH / 2);
     }
     probe.remove();
     return cv;
@@ -966,20 +972,26 @@ function download(cv, name, type = 'image/png') {
 
 // ---------- 界面 ----------
 let current = null;
+// 存图的落款：主题里是「正在播放 · 酒馆年报 2026」，客串时只写「酒馆年报 2026」
+let sign = '正在播放 · 酒馆年报 ';
 
 export function close() {
-    current?.();
+    const c = current;
     current = null;
+    c?.();
 }
 
 // helpers：{ colorOf(头像) → Promise<颜色>, cover(头像, 大不大) → 封面 HTML, art(头像) → 默认头像的 { initial, color } }
-// （companion.js 提供，默认头像会画成首字封面）
-export function open(helpers = {}) {
+// （wrapped-art.js 的 createArt().helpers，默认头像会画成首字封面）
+// opts：{ guest: 客串（#np_wrap 加 .npw-guest，用自带的配色）, onClose: 关掉时再做的清理 }
+export function open(helpers = {}, opts = {}) {
     close();
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches || document.body.classList.contains('reduced-motion');
     const year = new Date().getFullYear();
+    sign = opts.guest ? '酒馆年报 ' : '正在播放 · 酒馆年报 ';
     const wrap = document.createElement('div');
     wrap.id = 'np_wrap';
+    if (opts.guest) wrap.className = 'npw-guest';
     wrap.setAttribute('role', 'dialog');
     wrap.setAttribute('aria-label', '酒馆年报');
     wrap.innerHTML = `<div class="npw-stage">
@@ -1062,7 +1074,7 @@ export function open(helpers = {}) {
             await download(await renderShare({ tone: it.tone, ...spec }, year, helpers.art), `酒馆年报-${year}-${it.id}.png`);
             toastr?.success?.('已存成图片');
         } catch (e) {
-            console.error('[正在播放] 存图失败', e);
+            console.error('[酒馆年报] 存图失败', e);
             toastr?.error?.(`存图失败：${e?.message || e}`);
         } finally {
             saveBtn.disabled = false;
@@ -1081,7 +1093,7 @@ export function open(helpers = {}) {
             await download(await renderAll(specs, year, helpers.art), `酒馆年报-${year}-全部.jpg`, 'image/jpeg');
             toastr?.success?.(`已把 ${specs.length} 张拼成一张长图`);
         } catch (e) {
-            console.error('[正在播放] 拼图失败', e);
+            console.error('[酒馆年报] 拼图失败', e);
             toastr?.error?.(`拼图失败：${e?.message || e}`);
         } finally {
             stitching = false;
@@ -1120,6 +1132,8 @@ export function open(helpers = {}) {
         removeEventListener('keydown', onKey, true);
         removeEventListener('resize', onResize);
         wrap.remove();
+        delete window.npWrapped;
+        opts.onClose?.();
     };
 
     collect(year, { onProgress, signal: ac.signal })
@@ -1147,7 +1161,123 @@ export function open(helpers = {}) {
         })
         .catch(e => {
             if (e?.name === 'AbortError') return;
-            console.error('[正在播放] 年报读取失败', e);
+            console.error('[酒馆年报] 年报读取失败', e);
             card.querySelector('.npw-count').textContent = `读取失败：${e?.message || e}`;
         });
+}
+
+// ---------- 客串（主题伴侣小部件） ----------
+// 正在播放的默认样子写在年报自己的元素上（不靠外面主题的变量）：深色底、浅灰字、绿色强调、白字封面色卡片
+// 酒馆给 * 加的 text-shadow、给按钮的字体都走变量，这里在 #np_wrap 上把那几个变量也改掉
+const ICON = d => `url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'>${d}</svg>")`;
+const FONT_URL = 'https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;700;800;900&family=Noto+Sans+SC:wght@400;500;700;900&display=swap';
+const GUEST_CSS = `
+#np_wrap.npw-guest {
+    --np-base: #000;
+    --np-panel: #121212;
+    --np-text: #e8e8e8;
+    --np-sub: #b3b3b3;
+    --np-accent: #2ee26b;
+    --np-on-accent: #000;
+    --np-on-art: #fff;
+    --np-art-default: #535353;
+    --np-cover-1: #9b2c3a;
+    --np-cover-2: #a2481c;
+    --np-cover-3: #4d6418;
+    --np-cover-4: #1f6b4a;
+    --np-cover-5: #16687a;
+    --np-cover-6: #2c5490;
+    --np-cover-7: #5a3e9a;
+    --np-cover-8: #8a2f74;
+    --np-font: 'Figtree', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    --np-ease: cubic-bezier(.3, 0, 0, 1);
+    --np-u-x: ${ICON("<path d='M6 6l12 12M18 6 6 18'/>")};
+    --np-u-download: ${ICON("<circle cx='12' cy='12' r='9'/><path d='M12 7.5v8M8.5 12l3.5 3.5 3.5-3.5'/>")};
+    --mainFontFamily: var(--np-font);
+    --shadowWidth: 0;
+    /* 酒馆手机上 <html> 带 transform、高度为 0，fixed 的 bottom:0 会落空：用视口尺寸撑满 */
+    inset: auto;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100dvh;
+    color: var(--np-text);
+    text-align: left;
+    line-height: normal;
+}
+#np_wrap.npw-guest * {
+    text-shadow: none;
+}
+`;
+
+let guestCss = null;
+function guestStyles() {
+    guestCss ||= fetch(new URL('wrapped.css', import.meta.url)).then(r => {
+        if (!r.ok) throw new Error(`wrapped.css ${r.status}`);
+        return r.text();
+    }).catch(e => { guestCss = null; throw e; });
+    return guestCss;
+}
+
+export default function mount() {
+    let art = null, opening = false, alive = true;
+    const dropStyles = () => {
+        document.getElementById('npw-style')?.remove();
+        document.getElementById('npw-font')?.remove();
+    };
+    async function show() {
+        if (opening) return;
+        if (document.getElementById('np_wrap')) { document.querySelector('#np_wrap .npw-card')?.focus({ preventScroll: true }); return; }
+        opening = true;
+        try {
+            const [css, mod] = await Promise.all([guestStyles(), import(new URL(`wrapped-art.js${new URL(import.meta.url).search}`, import.meta.url).href)]);
+            if (!alive) return;
+            art ||= mod.createArt();
+            close();
+            const font = document.createElement('link');
+            font.id = 'npw-font';
+            font.rel = 'stylesheet';
+            font.href = FONT_URL;
+            const style = document.createElement('style');
+            style.id = 'npw-style';
+            style.textContent = css + GUEST_CSS;
+            document.head.append(font, style);
+            open(art.helpers, { guest: true, onClose: dropStyles });
+        } catch (e) {
+            console.error('[酒馆年报] 载入失败', e);
+            toastr?.error?.('酒馆年报没能载入，刷新页面再试一次');
+        } finally {
+            opening = false;
+        }
+    }
+
+    // 入口 1：魔杖菜单
+    const item = document.createElement('div');
+    item.id = 'npw_menu';
+    item.className = 'list-group-item flex-container flexGap5 interactable';
+    item.tabIndex = 0;
+    item.title = '这一年你和角色们聊了什么';
+    item.innerHTML = '<div class="fa-solid fa-chart-simple extensionsMenuExtensionButton"></div><span>酒馆年报</span>';
+    item.addEventListener('click', show);
+    item.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); show(); } });
+    document.getElementById('extensionsMenu')?.append(item);
+    // 入口 2：斜杠命令 /wrapped
+    let parser = null;
+    try {
+        const { SlashCommandParser, SlashCommand } = SillyTavern.getContext();
+        SlashCommandParser.addCommandObject(SlashCommand.fromProps({
+            name: 'wrapped',
+            callback: () => { show(); return ''; },
+            helpString: '打开酒馆年报：这一年你和角色们聊了什么（主题伴侣的小部件）',
+        }));
+        parser = SlashCommandParser;
+    } catch (e) { console.warn('[主题伴侣] 酒馆年报：斜杠命令注册失败', e); }
+
+    return () => {
+        alive = false;
+        if (document.querySelector('#np_wrap.npw-guest')) close();
+        dropStyles();
+        item.remove();
+        if (parser) delete parser.commands.wrapped;
+    };
 }

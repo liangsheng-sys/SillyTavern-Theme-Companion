@@ -48,5 +48,13 @@
             { "key": "skin", "type": "select", "label": "样子", "default": "follow", "choices": [["follow", "跟随主题"], ["xp", "XP 经典"]], "note": "XP 经典 = XP Messenger 主题里那扇蓝色标题栏的扫雷窗口，套什么主题都是这个样子。改了下次打开小窗时生效" },
             { "key": "level", "type": "select", "label": "难度", "default": "beginner", "hidden": true, "choices": [["beginner", "初级"], ["intermediate", "中级"], ["expert", "高级"]], "note": "小窗里点难度按钮就会记住" }
         ]
+    },
+    {
+        "id": "wrapped",
+        "label": "酒馆年报",
+        "from": "正在播放",
+        "ownNote": "在右边角色面板的资料库标题栏，点「今年年份 + 年报」",
+        "module": "widgets/wrapped.js",
+        "note": "魔杖菜单多一项「酒馆年报」（也能打字 /wrapped）。点开是一叠竖着翻的卡片：这一年来了几天、发了多少消息、最常聊的角色、几点最爱上线……每张都能存成图片。只在你的浏览器里算，不上传；「请角色写一段回忆」要你点了才会用 API。"
     }
 ]
