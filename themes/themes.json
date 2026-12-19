@@ -1,7 +1,7 @@
 [
     {
         "family": "纸上访谈",
-        "version": "2.0.1",
+        "version": "2.0.2",
         "variantLabel": "变体",
         "options": [
             {
@@ -137,6 +137,13 @@
                 "label": "左侧目录",
                 "default": true,
                 "note": "电脑宽屏才出现：列出你的每一问，点了跳过去"
+            },
+            {
+                "type": "toggle",
+                "key": "entry",
+                "label": "主题设置入口",
+                "default": true,
+                "note": "书眉右边那个按钮。关掉后，到「扩展 → 主题伴侣 → 主题设置」或魔杖菜单里打开"
             },
             {
                 "type": "head",

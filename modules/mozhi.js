@@ -387,7 +387,7 @@ export default function mozhi(api) {
     if (leftPanel) lpo.observe(leftPanel, { attributes: true, attributeFilter: ['class'] });
 
     // 伴侣自己的设置窗里改了选项（目录、反光跟鼠标没有 CSS，要脚本自己看）
-    const recheck = () => later(() => { syncToc(); syncGloss(); if (panel.classList.contains('is-open')) render(); }, 60);
+    const recheck = () => later(() => { syncToc(); syncGloss(); placeBtn(); if (panel.classList.contains('is-open')) render(); }, 60);
     on(document, 'change', e => { if (!panel.contains(e.target)) recheck(); }, true);
     // 纸张（data-paper）、版式、昼夜（class）变了
     const rootMo = new MutationObserver(() => { syncGloss(); placeBtn(); if (panel.classList.contains('is-open')) render(); });
@@ -396,8 +396,9 @@ export default function mozhi(api) {
     // ================================================================
     // 7. 主题设置面板
     // ================================================================
-    // 入口不放进顶栏（混在酒馆图标里认不出来）：电脑上放在顶栏右边外侧、同高；
-    // 两边没空位（手机）就放进书眉，排在页码左边
+    // 入口不放进顶栏（混在酒馆图标里认不出来）：电脑、手机都放进书眉，排在页码左边；
+    // 有 Chat Top Bar 就放进那一条；没有书眉（经典版、关了书眉）贴在聊天栏右上角。
+    // 主题设置里可以整个藏起来（entry）
     const btn = el('div', 'interactable');
     btn.id = 'mz_cp';
     btn.tabIndex = 0;
@@ -418,18 +419,14 @@ export default function mozhi(api) {
     const toBody = () => { if (btn.parentElement !== document.body) document.body.append(btn); btn.classList.remove('is-tib'); };
     const placeBtn = () => {
         if (dead) return;
-        const h = holder.getBoundingClientRect();
-        const w = btn.offsetWidth || 96;
-        if (innerWidth - h.right >= w + 24) {
-            toBody();
-            btn.classList.remove('is-rh');
-            Object.assign(btn.style, { top: h.top + 'px', left: h.right + 'px', right: '', height: h.height + 'px' });
-            return;
-        }
+        // 主题设置「主题设置入口」关掉：不显示，只能从伴侣的设置、魔杖菜单进
+        const hidden = api.get('entry') === false;
+        btn.style.display = hidden ? 'none' : '';
+        if (hidden) return;
         const tib = tibBar();
         if (tib) {
             if (btn.parentElement !== tib) tib.insertBefore(btn, tib.querySelector('.right_menu_button') || null);
-            btn.classList.remove('is-rh');
+            btn.classList.remove('is-rh', 'is-corner');
             btn.classList.add('is-tib');
             Object.assign(btn.style, { top: '', left: '', right: '', height: '' });
             return;
@@ -439,11 +436,12 @@ export default function mozhi(api) {
         const hasRh = getComputedStyle(root).getPropertyValue('--mz-rh-h') && root.getAttribute('data-mz-runhead') !== 'false' && root.getAttribute('data-mz-layout') !== 'classic';
         if (!hasRh) {
             // 没有书眉：贴在聊天栏右上角
-            btn.classList.add('is-rh');
+            btn.classList.add('is-rh', 'is-corner');
             Object.assign(btn.style, { top: s.top + 4 + 'px', left: '', right: innerWidth - s.right + 8 + 'px', height: '' });
             return;
         }
         const pageW = parseFloat(getComputedStyle(chatEl, '::before').width) || 0;
+        btn.classList.remove('is-corner');
         btn.classList.add('is-rh');
         Object.assign(btn.style, { top: s.top + 'px', left: '', right: innerWidth - s.right + pageW + 'px', height: getComputedStyle(root).getPropertyValue('--mz-rh-h').trim() || '30px' });
     };
@@ -491,6 +489,7 @@ export default function mozhi(api) {
         api.set(key, v);
         if (key === 'toc') syncToc();
         if (key === 'glossFollow') syncGloss();
+        if (key === 'entry') placeBtn();
         render();
     }
 
